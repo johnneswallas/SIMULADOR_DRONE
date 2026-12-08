@@ -1,0 +1,24 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}canvas{display:block}</style></head><body>
+<canvas id="c" width="512" height="512"></canvas>
+<script>
+const g = document.getElementById('c').getContext('2d');
+const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+const bg = g.createLinearGradient(0, 0, 0, 512); bg.addColorStop(0, '#5fb3f0'); bg.addColorStop(1, '#1d4f8c');
+rr(16, 16, 480, 480, 96); g.fillStyle = bg; g.fill();
+g.fillStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.ellipse(256, 420, 190, 40, 0, 0, Math.PI * 2); g.fill();
+g.save(); g.translate(256, 250);
+const arms = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+g.strokeStyle = '#e8edf1'; g.lineWidth = 26; g.lineCap = 'round';
+arms.forEach(([x, y]) => { g.beginPath(); g.moveTo(0, 0); g.lineTo(x * 120, y * 110); g.stroke(); });
+arms.forEach(([x, y]) => {
+  g.fillStyle = 'rgba(255,255,255,.28)'; g.beginPath(); g.arc(x * 120, y * 110, 78, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 5; g.stroke();
+  g.fillStyle = '#2b2f33'; g.beginPath(); g.arc(x * 120, y * 110, 18, 0, Math.PI * 2); g.fill();
+  g.fillStyle = y < 0 ? '#ff3b3b' : '#34ff6a'; g.beginPath(); g.arc(x * 120, y * 110 + (y < 0 ? 30 : -30), 9, 0, Math.PI * 2); g.fill();
+});
+g.fillStyle = '#f4f6f8'; g.beginPath(); g.ellipse(0, 0, 58, 92, 0, 0, Math.PI * 2); g.fill();
+g.fillStyle = '#cfd5da'; g.beginPath(); g.ellipse(0, 12, 38, 60, 0, 0, Math.PI * 2); g.fill();
+g.fillStyle = '#2b2f33'; g.beginPath(); g.arc(0, -78, 20, 0, Math.PI * 2); g.fill();
+g.fillStyle = '#5fb3f0'; g.beginPath(); g.arc(0, -78, 9, 0, Math.PI * 2); g.fill();
+g.restore();
+</script></body></html>

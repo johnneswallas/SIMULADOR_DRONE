@@ -1,0 +1,35 @@
+{
+  "name": "simulador-drone",
+  "productName": "Simulador de Drone",
+  "version": "5.0.0",
+  "description": "Simulador de voo de drone de câmera",
+  "main": "main.js",
+  "author": "John",
+  "private": true,
+  "scripts": {
+    "dist": "electron-builder --win portable"
+  },
+  "build": {
+    "appId": "br.john.simuladordrone",
+    "productName": "Simulador de Drone",
+    "directories": {
+      "output": "../../dist",
+      "app": "."
+    },
+    "files": [
+      "main.js",
+      "app/**/*"
+    ],
+    "win": {
+      "target": "portable",
+      "icon": "icon.png"
+    },
+    "portable": {
+      "artifactName": "SimuladorDrone.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  }
+}

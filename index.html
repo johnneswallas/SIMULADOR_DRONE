@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f1418">
+<title>Simulador de Drone</title>
+<style>
+  :root {
+    --bg: #0f1418; --card: #182027; --line: #2b3640; --txt: #e8edf1; --dim: #9aa7b2;
+    --acc: #3fa7ff; --ok: #33d17a; --warn: #ffb020; --bad: #ff4d4d;
+    --hud: rgba(10, 14, 18, .55);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--txt);
+    font: 14px/1.4 "Segoe UI", Roboto, Arial, sans-serif; user-select: none; }
+  canvas#view { display: block; width: 100vw; height: 100vh; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  .top { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    background: linear-gradient(rgba(0,0,0,.6), rgba(0,0,0,0)); }
+  .chip { background: var(--hud); border: 1px solid rgba(255,255,255,.12); border-radius: 6px; padding: 3px 9px; font-weight: 600; white-space: nowrap; }
+  .chip.gps { color: var(--ok); } .chip.atti { color: var(--warn); } .chip.vision { color: #7fd3ff; }
+  .chip.ok { color: var(--ok); } .chip.warn { color: var(--warn); } .chip.badt { color: var(--bad); }
+  .bars { display: inline-flex; align-items: flex-end; gap: 1px; height: 12px; margin-left: 4px; vertical-align: -1px; }
+  .bars b { width: 3px; background: rgba(255,255,255,.25); border-radius: 1px; }
+  .bars b:nth-child(1) { height: 4px; } .bars b:nth-child(2) { height: 6px; } .bars b:nth-child(3) { height: 8px; }
+  .bars b:nth-child(4) { height: 10px; } .bars b:nth-child(5) { height: 12px; }
+  .bars b.on { background: currentColor; }
+  #vidmsg { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); text-align: center; display: none;
+    background: rgba(0,0,0,.6); padding: 14px 24px; border-radius: 10px; font-size: 26px; font-weight: 800; letter-spacing: 1px; }
+  #vidmsg small { display: block; font-size: 13px; font-weight: 500; letter-spacing: 0; color: #c9d4dc; margin-top: 4px; }
+  .chip.bad { color: #fff; background: var(--bad); }
+  .grow { flex: 1; }
+  #warn { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 4px; align-items: center; }
+  #warn div { background: rgba(255, 176, 32, .92); color: #1b1300; font-weight: 700; padding: 4px 12px; border-radius: 5px; }
+  #warn div.red { background: rgba(255, 77, 77, .95); color: #fff; }
+  #toast { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); font-size: 22px; font-weight: 700;
+    text-shadow: 0 2px 6px #000; transition: opacity .3s; opacity: 0; text-align: center; }
+  /* telemetria ao lado do mapa, como no app da DJI */
+  #telemetry { position: absolute; left: 212px; bottom: 14px; display: grid; grid-template-columns: auto auto; gap: 2px 18px;
+    background: var(--hud); border-radius: 8px; padding: 6px 14px; }
+  #telemetry .t { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+  #telemetry .t b { font-size: 19px; font-variant-numeric: tabular-nums; }
+  #telemetry .t span { font-size: 11px; color: var(--dim); letter-spacing: .5px; min-width: 44px; }
+  #radar { position: absolute; left: 12px; bottom: 12px; width: 190px; height: 190px; }
+  #sticks { position: absolute; right: 12px; bottom: 12px; width: 230px; height: 120px; }
+  #gimbal { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 34px; height: 180px; }
+  #exercise { position: absolute; left: 12px; top: 46px; background: var(--hud); border-radius: 6px; padding: 6px 10px; display: none; }
+  #exercise b { font-variant-numeric: tabular-nums; }
+  #holdbar { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); width: 260px; background: var(--hud);
+    border-radius: 6px; padding: 6px 10px; text-align: center; display: none; }
+  #holdbar i { display: block; height: 6px; background: var(--acc); border-radius: 3px; margin-top: 4px; width: 0; }
+  .marker { position: absolute; transform: translate(-50%, -50%); color: #4df0ff; font-weight: 700; text-shadow: 0 1px 3px #000; text-align: center; display: none; }
+  .marker .box { width: 26px; height: 26px; border: 2px solid #4df0ff; transform: rotate(45deg); margin: 0 auto 2px; }
+  .marker.drone .box { border-radius: 50%; transform: none; border-color: #fff; width: 22px; height: 22px; }
+  .marker.drone { color: #fff; }
+  .arrow { position: absolute; width: 0; height: 0; border-left: 12px solid transparent; border-right: 12px solid transparent;
+    border-bottom: 22px solid #4df0ff; display: none; filter: drop-shadow(0 1px 2px #000); }
+  #crash { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); background: rgba(120, 0, 0, .85);
+    padding: 18px 26px; border-radius: 10px; text-align: center; display: none; }
+  #crash h2 { margin: 0 0 6px; font-size: 26px; }
+  #nopad { position: absolute; right: 12px; top: 46px; background: var(--hud); border-radius: 6px; padding: 4px 10px; color: var(--warn); display: none; }
+
+  /* ---------- Menu ---------- */
+  #menu { position: fixed; inset: 0; background: rgba(5, 8, 10, .72); display: flex; align-items: center; justify-content: center; overflow: auto; padding: 16px; }
+  #menu.hidden { display: none; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px 26px; width: min(760px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
+  .card h1 { margin: 0 0 4px; font-size: 24px; }
+  .card h2 { margin: 0 0 12px; font-size: 19px; }
+  .sub { color: var(--dim); margin: 0 0 16px; }
+  .status { padding: 8px 12px; border-radius: 8px; background: #11181e; border: 1px solid var(--line); margin-bottom: 16px; }
+  .status.ok { border-color: #1f6b43; } .status.no { border-color: #6b531f; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  button { font: inherit; color: var(--txt); background: #22303b; border: 1px solid #34444f; border-radius: 8px; padding: 10px 14px; cursor: pointer; text-align: left; }
+  button:hover { background: #2a3b48; border-color: var(--acc); }
+  button.big { padding: 14px 16px; }
+  button.big b { display: block; font-size: 16px; }
+  button.big span { color: var(--dim); font-size: 12.5px; }
+  button.primary { background: #1d5d99; border-color: #2f7fca; }
+  button.small { padding: 4px 10px; font-size: 13px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .row label { flex: 1; }
+  .row label small { display: block; color: var(--dim); }
+  .row input[type=range] { width: 200px; }
+  .row output { width: 70px; text-align: right; font-variant-numeric: tabular-nums; }
+  select { font: inherit; background: #11181e; color: var(--txt); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 6px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--dim); font-weight: 600; font-size: 12.5px; }
+  .kbd { display: inline-block; background: #0d1216; border: 1px solid #3a4a56; border-radius: 4px; padding: 0 6px; font-size: 12.5px; }
+  .back { margin-top: 16px; }
+  #rawAxes { display: grid; grid-template-columns: 60px 1fr 50px; gap: 4px 8px; align-items: center; margin: 8px 0 12px; }
+  .bar { height: 10px; background: #0d1216; border-radius: 5px; position: relative; overflow: hidden; }
+  .bar i { position: absolute; top: 0; bottom: 0; background: var(--acc); }
+  .bar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #556; }
+  #rawButtons { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
+  #rawButtons span { width: 34px; text-align: center; border: 1px solid var(--line); border-radius: 4px; padding: 2px 0; font-size: 12px; }
+  #rawButtons span.on { background: var(--ok); color: #000; }
+  .note { background: #11181e; border-left: 3px solid var(--acc); padding: 8px 12px; border-radius: 4px; color: #c9d4dc; margin: 10px 0; font-size: 13px; }
+  .capture { color: var(--warn); font-weight: 700; }
+  /* ---------- controles na tela (celular) ---------- */
+  #touchUI { display: none; position: fixed; inset: 0; pointer-events: none; touch-action: none; }
+  body.touch #touchUI { display: block; }
+  .stick { position: absolute; bottom: 14px; width: min(36vmin, 190px); height: min(36vmin, 190px); border-radius: 22px;
+    background: rgba(10,14,18,.35); border: 2px solid rgba(255,255,255,.25); pointer-events: auto; touch-action: none; }
+  #stickL { left: max(14px, env(safe-area-inset-left)); } #stickR { right: max(14px, env(safe-area-inset-right)); }
+  .stick::before, .stick::after { content: ""; position: absolute; background: rgba(255,255,255,.18); }
+  .stick::before { left: 50%; top: 10%; bottom: 10%; width: 2px; } .stick::after { top: 50%; left: 10%; right: 10%; height: 2px; }
+  .knob { position: absolute; left: 50%; top: 50%; width: 46%; height: 46%; border-radius: 50%; transform: translate(-50%, -50%);
+    background: radial-gradient(circle at 35% 35%, #8fc9ff, #2f7fca); box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+  .stick .lbl { position: absolute; left: 0; right: 0; top: -18px; text-align: center; font-size: 11px; color: #c9d4dc; text-shadow: 0 1px 2px #000; }
+  .tbtns { position: absolute; display: flex; gap: 6px; pointer-events: none; }
+  .tbtns.top { top: 40px; left: 120px; right: 70px; justify-content: center; }
+  .tbtns.side { right: max(14px, env(safe-area-inset-right)); bottom: calc(min(36vmin, 190px) + 30px); flex-direction: column; }
+  .tbtns button { pointer-events: auto; touch-action: none; min-width: 54px; padding: 6px 8px; text-align: center; font-size: 17px; font-weight: 700;
+    background: rgba(20,28,35,.7); border: 1px solid rgba(255,255,255,.25); border-radius: 10px; color: #fff; line-height: 1.1; }
+  .tbtns button small { display: block; font-size: 9.5px; font-weight: 500; color: #c9d4dc; white-space: nowrap; }
+  .tbtns button.on { background: #2f7fca; }
+  body.touch #sticks, body.touch #hView, body.touch #nopad { display: none !important; }
+  body.touch #radar { left: 8px; top: 40px; bottom: auto; width: 104px; height: 104px; }
+  body.touch #gimbal { display: none !important; }
+  body.touch #telemetry { left: 50%; bottom: 10px; transform: translateX(-50%) scale(.8); transform-origin: bottom center; }
+  body.touch #exercise { top: auto; bottom: 74px; left: 50%; transform: translateX(-50%); font-size: 12px; white-space: nowrap; }
+  body.touch #warn { top: 96px; } body.touch #holdbar { bottom: 120px; }
+  body.touch .top { padding: 4px 8px; } body.touch .chip { font-size: 12px; padding: 2px 7px; }
+  @media (max-height: 500px) { .card { padding: 14px 16px; } .card h1 { font-size: 19px; } button.big { padding: 9px 12px; } .grid { gap: 7px; } }
+  /* tela limpa: mínima (só altura e velocidade) ou só a imagem */
+  body.hud-min #hud > .top, body.hud-min #radar, body.hud-min #sticks, body.hud-min #gimbal, body.hud-min #nopad { display: none !important; }
+  body.hud-min #telemetry { left: 12px; transform: scale(.85); transform-origin: bottom left; opacity: .9; }
+  body.hud-min #warn, body.touch.hud-min #warn { top: 12px; }
+  body.touch.hud-min #telemetry { left: 50%; transform: translateX(-50%) scale(.72); transform-origin: bottom center; }
+  body.hud-none #hud > :not(#crash):not(#holdbar):not(#warn):not(#vidmsg):not(#toast) { display: none !important; }
+  body.hud-none #warn div:not(.red) { display: none; }
+  body.hud-none #warn { top: 12px; }
+  body.touch.hud-min #touchUI .tbtns, body.touch.hud-min .stick { opacity: .55; }
+  body.touch.hud-none #touchUI .tbtns, body.touch.hud-none .stick { opacity: .16; }
+  h3.sec { margin: 18px 0 2px; font-size: 15px; color: var(--acc); }
+  .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 4px 10px; flex: 1.4; }
+  .checks label { display: flex; align-items: center; gap: 6px; font-size: 13px; flex: none; }
+  body.hide-state #hState, body.hide-mode #hMode, body.hide-mode #hView, body.hide-gps #hGps, body.hide-sig #hSig, body.hide-batt #hBatt,
+  body.hide-wind #hWind, body.hide-radar #radar, body.hide-alt #tvAlt, body.hide-dist #tvDist, body.hide-hs #tvHs, body.hide-vs #tvVs,
+  body.hide-gimbal #gimbal { display: none !important; }
+  body.batt-off #hBatt, body.batt-off .sub-batt, body.link-off .sub-link { display: none !important; }
+  .speeds input { width: 64px; font: inherit; background: #11181e; color: var(--txt); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+  #err { position: fixed; left: 8px; right: 8px; bottom: 8px; background: #600; color: #fff; padding: 8px; font: 12px monospace; display: none; white-space: pre-wrap; z-index: 9; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud">
+  <div class="top">
+    <span class="chip" id="hState">No solo</span>
+    <span class="chip gps" id="hMode">GPS · Normal</span>
+    <span class="chip" id="hView">Câmera do drone</span>
+    <span class="grow"></span>
+    <span class="chip ok" id="hBatt">Bateria 100%</span>
+    <span class="chip ok" id="hGps">GPS 20</span>
+    <span class="chip ok" id="hSig">Sinal<i class="bars"><b></b><b></b><b></b><b></b><b></b></i></span>
+    <span class="chip" id="hWind">Vento 0,0 m/s</span>
+  </div>
+  <div id="exercise"></div>
+  <div id="nopad">Sem manete — usando teclado</div>
+  <div id="warn"></div>
+  <div id="toast"></div>
+  <div id="holdbar"><span id="holdText"></span><i id="holdFill"></i></div>
+  <div id="telemetry">
+    <div class="t" id="tvAlt"><span>ALTURA</span><b id="tAlt">0,0 m</b></div>
+    <div class="t" id="tvDist"><span>DIST.</span><b id="tDist">0 m</b></div>
+    <div class="t" id="tvHs"><span>VEL. H</span><b id="tHs">0,0 m/s</b></div>
+    <div class="t" id="tvVs"><span>VEL. V</span><b id="tVs">0,0 m/s</b></div>
+  </div>
+  <canvas id="radar" width="380" height="380"></canvas>
+  <canvas id="sticks" width="460" height="240"></canvas>
+  <canvas id="gimbal" width="68" height="360"></canvas>
+  <div class="marker" id="mTarget"><div class="box"></div><span></span></div>
+  <div class="arrow" id="aTarget"></div>
+  <div class="marker drone" id="mDrone"><div class="box"></div><span></span></div>
+  <div id="vidmsg"></div>
+  <div id="crash"><h2>O DRONE CAIU</h2><div id="crashWhy"></div><p>Aperte <b>Recomeçar</b> (botão Select/Back ou tecla Backspace)</p></div>
+</div>
+
+<div id="menu">
+  <div class="card" id="pMain">
+    <h1>Simulador de Voo de Drone</h1>
+    <p class="sub">Drone de câmera com GPS, comandos no padrão das alavancas (Modo 1, 2 ou 3), vento, rajadas e obstáculos. Cidade com trânsito, bairro, fazenda com animais, de dia ou de noite.</p>
+    <div class="status" id="padStatus">Procurando manete…</div>
+    <div class="grid">
+      <button class="big primary" id="bResume" style="display:none"><b>▶ Continuar voo</b><span>Voltar para onde parou</span></button>
+      <button class="big" data-ex="free"><b>Voo livre</b><span>Cidades, área industrial, fazenda, campo de treino</span></button>
+      <button class="big" data-ex="rings"><b>Percurso de argolas</b><span>15 argolas: entre árvores, sob os fios e entre os prédios</span></button>
+      <button class="big" data-ex="landing"><b>Pouso de precisão</b><span>5 alvos, um deles no telhado de um prédio</span></button>
+      <button class="big" data-ex="course"><b>Campo de treinamento</b><span>20 checkpoints: slalom, túnel, janela, cubo, órbita, mergulho</span></button>
+      <button class="big" data-ex="timed"><b>Contra o relógio</b><span>Checkpoints pelo mapa todo; cada um dá mais tempo</span></button>
+      <button class="big" data-panel="pPad"><b>Manete</b><span>Testar e configurar os botões e as alavancas</span></button>
+      <button class="big" data-panel="pSet"><b>Ajustes</b><span>Vento, colisões, modo das alavancas, sensibilidade</span></button>
+      <button class="big" data-panel="pHelp"><b>Comandos</b><span>Como pilotar e o que cada botão faz</span></button>
+    </div>
+  </div>
+
+  <div class="card" id="pSet" style="display:none">
+    <h2>Ajustes</h2>
+    <h3 class="sec">Drone e comandos</h3>
+    <div class="row"><label>Drone<small>Muda velocidades, peso, tempo de bateria, som e quanto o vento empurra (valores aproximados)</small></label>
+      <select id="sModel"><option value="mini">DJI Mini (≈250 g)</option><option value="air">DJI Air (≈700 g)</option><option value="mavic">DJI Mavic (≈900 g)</option></select></div>
+    <div class="row"><label>Modo das alavancas<small id="smDesc"></small></label>
+      <select id="sStick"><option value="2">Modo 2 (padrão DJI)</option><option value="1">Modo 1</option><option value="3">Modo 3</option></select></div>
+    <div class="row"><label>Zona morta das alavancas<small>Aumente se o drone anda sozinho com as alavancas soltas</small></label>
+      <input type="range" id="sDead" min="0" max="0.25" step="0.01"><output id="oDead"></output></div>
+    <div class="row"><label>Expo (suavidade no centro)<small>0 = linear; maior = mais fino perto do centro</small></label>
+      <input type="range" id="sExpo" min="0" max="0.7" step="0.05"><output id="oExpo"></output></div>
+
+    <h3 class="sec">Vento</h3>
+    <div class="row"><label>Vento médio<small>Medido a 10 m de altura; mais alto venta mais, perto do chão venta menos</small></label>
+      <input type="range" id="sWind" min="0" max="18" step="0.5"><output id="oWind"></output></div>
+    <div class="row"><label>De onde vem o vento</label>
+      <select id="sWindDir"><option value="rand">Aleatório a cada voo</option><option value="0">Norte</option><option value="45">Nordeste</option><option value="90">Leste</option><option value="135">Sudeste</option><option value="180">Sul</option><option value="225">Sudoeste</option><option value="270">Oeste</option><option value="315">Noroeste</option></select></div>
+    <div class="row"><label>Rajadas<small>Variação da força e da direção do vento</small></label>
+      <input type="range" id="sGust" min="0" max="100" step="5"><output id="oGust"></output></div>
+    <div class="row"><label>Turbulência perto de prédios</label><input type="checkbox" id="sTurb"></div>
+
+    <h3 class="sec">Realismo</h3>
+    <div class="row"><label>Escolha rápida<small>Liga ou desliga tudo de uma vez; depois dá para mudar cada item</small></label>
+      <select id="sPreset"><option value="real">Tudo realista</option><option value="basic">Só o básico (treino de comandos)</option><option value="custom">Personalizado</option></select></div>
+    <div class="row"><label>Som do drone<small>Realista: você ouve de onde está (some de longe, muda ao passar); Sempre perto: ouve bem em qualquer lugar</small></label>
+      <select id="sSound"><option value="real">Realista</option><option value="near">Sempre perto</option><option value="off">Desligado</option></select></div>
+    <div class="row"><label>Volume</label>
+      <input type="range" id="sVol" min="0" max="100" step="5"><output id="oVol"></output></div>
+    <div class="row"><label>Bipes de aviso<small>Como o controle da DJI: bateria baixa, sem sinal, sem GPS, vento forte</small></label><input type="checkbox" id="sBeeps"></div>
+    <div class="row"><label>Bateria<small>Ligada: acaba com o tempo, mais rápido em alta velocidade e subindo</small></label>
+      <select id="sBatt"><option value="off">Desligada (infinita)</option><option value="on">Ligada</option></select></div>
+    <div class="row sub-batt"><label>Duração da bateria<small>0 = a do modelo escolhido</small></label>
+      <input type="range" id="sBattMin" min="0" max="45" step="1"><output id="oBattMin"></output></div>
+    <div class="row sub-batt"><label>Aviso de bateria baixa</label>
+      <input type="range" id="sBattLow" min="15" max="50" step="5"><output id="oBattLow"></output></div>
+    <div class="row sub-batt"><label>Voltar sozinho quando a bateria só der para voltar<small>Com 10% ele pousa onde estiver</small></label><input type="checkbox" id="sBattRth"></div>
+    <div class="row"><label>GPS<small>Realista: prédios altos e coisas em cima do drone tapam os satélites; parado ele oscila um pouco</small></label>
+      <select id="sGpsReal"><option value="real">Realista</option><option value="perfect">Perfeito</option></select></div>
+    <div class="row"><label>Bússola<small>Realista: metal e alta tensão fazem o drone andar torto e, muito perto, entrar em ATTI</small></label>
+      <select id="sMagReal"><option value="real">Realista</option><option value="perfect">Perfeita</option></select></div>
+    <div class="row"><label>Sinal do controle<small>Realista: prédios entre você e o drone enfraquecem o sinal; sem sinal ele volta para casa</small></label>
+      <select id="sLinkReal"><option value="real">Realista</option><option value="perfect">Perfeito</option></select></div>
+    <div class="row sub-link"><label>Alcance do sinal<small>Distância em que o sinal acaba mesmo sem obstáculo</small></label>
+      <input type="range" id="sRange" min="300" max="3000" step="100"><output id="oRange"></output></div>
+    <div class="row"><label>Atraso da imagem<small>Tempo da transmissão do vídeo da câmera do drone</small></label>
+      <select id="sLag"><option value="real">Realista (≈0,13 s)</option><option value="high">Alto (≈0,3 s)</option><option value="off">Sem atraso</option></select></div>
+    <div class="row"><label>Colisões<small>“Derrubar” é o mais real</small></label>
+      <select id="sColl"><option value="crash">Derrubar o drone</option><option value="bounce">Rebater e avisar</option><option value="off">Desligadas</option></select></div>
+    <div class="row"><label>Aviso de obstáculo próximo<small>Como os sensores de alguns drones; desligado treina mais</small></label><input type="checkbox" id="sSensors"></div>
+
+    <h3 class="sec">Limites e volta para casa</h3>
+    <div class="row"><label>Altura de voltar para casa</label>
+      <input type="range" id="sRth" min="15" max="120" step="5"><output id="oRth"></output></div>
+    <div class="row"><label>Limite de altura</label>
+      <input type="range" id="sMaxAlt" min="30" max="500" step="10"><output id="oMaxAlt"></output></div>
+    <div class="row"><label>Limite de distância<small>Até onde o drone pode ir a partir da casa (com GPS); 0 = sem limite</small></label>
+      <input type="range" id="sMaxDist" min="0" max="1500" step="25"><output id="oMaxDist"></output></div>
+
+    <h3 class="sec">Tela</h3>
+    <div class="row"><label>Informações na tela<small>Tela limpa: tecla V, clique na alavanca direita ou o botão ◐ no celular</small></label>
+      <select id="sHud"><option value="full">Completas</option><option value="min">Mínimas (altura e velocidade)</option><option value="none">Só a imagem</option></select></div>
+    <div class="row" style="align-items:flex-start"><label>Mostrar (com informações completas)</label>
+      <div class="checks" id="showChecks"></div></div>
+    <div class="row"><label>Mostrar as alavancas na tela</label><input type="checkbox" id="sShowSticks"></div>
+    <div class="row"><label>Marcar o drone na visão do piloto</label><input type="checkbox" id="sMark"></div>
+    <div class="row"><label>Visão ao começar</label>
+      <select id="sView"><option value="fpv">Câmera do drone</option><option value="pilot">Visão do piloto (no chão)</option><option value="chase">Atrás do drone</option></select></div>
+    <div class="row"><label>Horário<small>À noite as janelas, os postes e os faróis acendem; o drone mostra as luzes (tecla N troca)</small></label>
+      <select id="sTod"><option value="day">Dia</option><option value="dusk">Entardecer</option><option value="night">Noite</option></select></div>
+    <div class="row"><label>Gráficos<small>“Leve” roda melhor em celular e PC fraco (recarrega o jogo)</small></label>
+      <select id="sQuality"><option value="alto">Alto</option><option value="medio">Médio</option><option value="leve">Leve</option></select></div>
+    <div class="row"><label>Controles na tela<small>Alavancas e botões para tocar (celular)</small></label>
+      <select id="sTouch"><option value="auto">Automático</option><option value="on">Sempre</option><option value="off">Nunca</option></select></div>
+
+    <h3 class="sec" id="speedTitle">Velocidade de cada modo</h3>
+    <table id="speedTable" class="speeds"><thead><tr><th>Modo</th><th>Horizontal (m/s)</th><th>Subida (m/s)</th><th>Descida (m/s)</th><th>Giro (°/s)</th></tr></thead><tbody></tbody></table>
+    <p><button id="bSpeedReset">Restaurar velocidades padrão</button></p>
+    <div class="back"><button data-panel="pMain">← Voltar</button></div>
+  </div>
+
+  <div class="card" id="pPad" style="display:none">
+    <h2>Manete</h2>
+    <div class="status" id="padStatus2"></div>
+    <div class="note">
+      • Se a manete não aparecer, aperte qualquer botão dela com esta janela aberta.<br>
+      • Prefira o <b>cabo USB</b> ou o <b>receptor 2.4G</b>: o Bluetooth tem mais atraso.<br>
+      • Se a manete tiver modo <b>X-input / D-input</b>, use X-input (os botões já vêm certos).<br>
+      • Se as barras dos eixos não mexem com as alavancas, aperte o botão <b>ANALOG</b> ou <b>MODE</b> (a luz acende).
+    </div>
+    <div id="rawAxes"></div>
+    <div id="rawButtons"></div>
+    <p><button id="bWizard" class="primary">Assistente das alavancas</button> <button id="bResetMap">Restaurar padrão</button> <span id="capMsg" class="capture"></span></p>
+    <table id="tAxes"><thead><tr><th>Alavanca</th><th>Ligado a</th><th></th></tr></thead><tbody></tbody></table>
+    <br>
+    <table id="tBtns"><thead><tr><th>Função</th><th>Botão da manete</th><th>Teclado</th><th></th></tr></thead><tbody></tbody></table>
+    <div class="back"><button data-panel="pMain">← Voltar</button></div>
+  </div>
+
+  <div class="card" id="pHelp" style="display:none">
+    <h2>Comandos</h2>
+    <p><b>Modo 2</b> (padrão): alavanca <b>esquerda</b> = subir/descer e girar; alavanca <b>direita</b> = frente/trás e lados.</p>
+    <table>
+      <tr><th>Ação</th><th>Manete</th><th>Teclado</th></tr>
+      <tr><td>Subir / descer</td><td>Esquerda ↑ ↓</td><td><span class="kbd">W</span> <span class="kbd">S</span></td></tr>
+      <tr><td>Girar (guinada)</td><td>Esquerda ← →</td><td><span class="kbd">A</span> <span class="kbd">D</span></td></tr>
+      <tr><td>Frente / trás</td><td>Direita ↑ ↓</td><td><span class="kbd">↑</span> <span class="kbd">↓</span> ou <span class="kbd">I</span> <span class="kbd">K</span></td></tr>
+      <tr><td>Esquerda / direita</td><td>Direita ← →</td><td><span class="kbd">←</span> <span class="kbd">→</span> ou <span class="kbd">J</span> <span class="kbd">L</span></td></tr>
+      <tr><td>Ligar motores (CSC)</td><td>As duas alavancas para baixo e para dentro</td><td><span class="kbd">S</span>+<span class="kbd">D</span>+<span class="kbd">↓</span>+<span class="kbd">←</span></td></tr>
+      <tr><td>Decolar / pousar automático</td><td>Segurar A</td><td>Segurar <span class="kbd">T</span></td></tr>
+      <tr><td>Voltar para casa</td><td>Segurar Y</td><td>Segurar <span class="kbd">H</span></td></tr>
+      <tr><td>Parar / cancelar automático</td><td>B</td><td><span class="kbd">Espaço</span></td></tr>
+      <tr><td>Trocar visão</td><td>X</td><td><span class="kbd">C</span></td></tr>
+      <tr><td>Modo Cine / Normal / Sport</td><td>RB</td><td><span class="kbd">M</span></td></tr>
+      <tr><td>Forçar ATTI (treino)</td><td>RT</td><td><span class="kbd">G</span></td></tr>
+      <tr><td>Câmera sobe / desce</td><td>LB / LT</td><td><span class="kbd">R</span> / <span class="kbd">F</span></td></tr>
+      <tr><td>Recomeçar</td><td>Segurar Select</td><td>Segurar <span class="kbd">Backspace</span></td></tr>
+      <tr><td>Menu / pausa</td><td>Start</td><td><span class="kbd">Esc</span></td></tr>
+      <tr><td>Dia / entardecer / noite</td><td>(escolha em Manete)</td><td><span class="kbd">N</span></td></tr>
+      <tr><td>Tela limpa (completa / mínima / só a imagem)</td><td>Clique na alavanca direita</td><td><span class="kbd">V</span></td></tr>
+    </table>
+    <div class="note">
+      <b>Pousar na mão:</b> desça com a alavanca de subir/descer toda para baixo; ao tocar o chão, continue segurando até os motores pararem.<br>
+      <b>GPS (Cine/Normal/Sport):</b> soltou as alavancas, o drone freia e fica parado no lugar, segurando contra o vento até o limite dele.<br>
+      <b>ATTI (sem GPS):</b> o drone só segura a altura; com as alavancas soltas ele é levado pelo vento. É o melhor treino para emergência.<br>
+      <b>GPS fraco:</b> perto de prédios altos e embaixo de estruturas os satélites somem (veja “GPS” no alto). Perto do chão e com luz, a câmera de baixo segura o drone; acima de 12 m ou à noite ele entra em ATTI sozinho.<br>
+      <b>Bússola:</b> torres de alta tensão, guindaste, tanques e contêineres atrapalham a bússola: o drone anda torto e, muito perto, entra em ATTI. Decolar de cima de prédio também dá aviso.<br>
+      <b>Bateria (se ligada em Ajustes):</b> no aviso de bateria baixa, volte. Quando só der para voltar, o drone volta sozinho (Parar cancela). Com 10% ele pousa onde estiver; com 0% cai.<br>
+      <b>Som:</b> em Ajustes dá para escolher som realista (ouvido de onde você está), sempre perto ou desligado, e os bipes de aviso.<br>
+      <b>Sinal do controle:</b> prédios entre você e o drone enfraquecem o sinal (barras no alto): a imagem atrasa e trava. Sem sinal por 3 s, o drone volta para casa sozinho (sem GPS, ele pousa). Suba para o sinal voltar. No Contra o relógio o sinal não cai.<br>
+      <b>Visão do piloto:</b> treine com o drone de frente para você: os comandos de lado ficam invertidos.<br>
+      <b>Campo de treinamento:</b> passe pelos checkpoints na ordem (o verde é o atual, o laranja é o próximo). Cada batida soma 3 s.<br>
+      <b>Contra o relógio:</b> voe até a coluna de luz; cada checkpoint dá mais tempo. Acabou o tempo, acabou o jogo.<br>
+      <b>Celular:</b> as alavancas ficam nos cantos de baixo e os botões em cima; a manete Bluetooth também funciona.
+    </div>
+    <div class="back"><button data-panel="pMain">← Voltar</button></div>
+  </div>
+</div>
+
+<div id="touchUI">
+  <div class="tbtns top">
+    <button data-act="takeoff">⏻<small>Decolar/pousar</small></button>
+    <button data-act="rth">H<small>Voltar casa</small></button>
+    <button data-act="stop">■<small>Parar</small></button>
+    <button data-act="view">◉<small>Visão</small></button>
+    <button data-act="mode">M<small>Modo</small></button>
+    <button data-act="reset">↺<small>Recomeçar</small></button>
+    <button data-act="clean">◐<small>Tela</small></button>
+    <button data-act="menu">☰<small>Menu</small></button>
+  </div>
+  <div class="tbtns side">
+    <button data-act="gimbalUp">▲<small>Câmera</small></button>
+    <button data-act="gimbalDown">▼<small>Câmera</small></button>
+  </div>
+  <div class="stick" id="stickL"><span class="lbl" id="lblL"></span><div class="knob"></div></div>
+  <div class="stick" id="stickR"><span class="lbl" id="lblR"></span><div class="knob"></div></div>
+</div>
+
+<div id="err"></div>
+<script>
+  window.addEventListener('error', function (e) { var b = document.getElementById('err'); b.style.display = 'block'; b.textContent += (e.message + ' @ ' + (e.filename || '').split('/').pop() + ':' + e.lineno) + '\n'; });
+</script>
+<script src="js/three.min.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/navenv.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/input.js"></script>
+<script src="js/util.js"></script>
+<script src="js/city.js"></script>
+<script src="js/farm.js"></script>
+<script src="js/life.js"></script>
+<script src="js/town.js"></script>
+<script src="js/industry.js"></script>
+<script src="js/training.js"></script>
+<script src="js/touch.js"></script>
+<script src="js/world.js"></script>
+<script src="js/exercises.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

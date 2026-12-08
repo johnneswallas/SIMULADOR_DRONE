@@ -1,0 +1,7 @@
+# gerados pelo empacotar/gerar.sh (o .exe e o .apk ficam nas Releases do GitHub)
+dist/
+empacotar/desktop/node_modules/
+empacotar/desktop/app/
+empacotar/desktop/icon.png
+empacotar/android/build/
+*.log

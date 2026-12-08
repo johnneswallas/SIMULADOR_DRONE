@@ -1,0 +1,134 @@
+/* Utilidades de desenho: sorteio fixo, junção de geometrias, texturas e hora do dia. */
+(function () {
+  'use strict';
+
+  function rng(seed) { // mulberry32
+    return function () {
+      seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function canvas(w, h, draw) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    return c;
+  }
+  function texture(c, rx, ry) {
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    if (rx) t.repeat.set(rx, ry || rx);
+    t.anisotropy = 8;
+    return t;
+  }
+  function glowTexture(inner, outer) {
+    return new THREE.CanvasTexture(canvas(128, 128, (g) => {
+      const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+      gr.addColorStop(0, inner); gr.addColorStop(0.35, outer); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    }));
+  }
+
+  const V = new THREE.Vector3(), N = new THREE.Vector3(), C = new THREE.Color();
+  const Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), E = new THREE.Euler();
+  function mat(x, y, z, ry, sx, sy, sz, rx, rz) {
+    E.set(rx || 0, ry || 0, rz || 0, 'YXZ');
+    Q.setFromEuler(E);
+    return new THREE.Matrix4().compose(P.set(x, y, z), Q, S.set(sx == null ? 1 : sx, sy == null ? (sx == null ? 1 : sx) : sy, sz == null ? (sx == null ? 1 : sx) : sz));
+  }
+
+  /* Junta muitas geometrias numa só (uma chamada de desenho), com cor por vértice. */
+  class Merger {
+    constructor() { this.pos = []; this.nor = []; this.uv = []; this.col = []; }
+    add(geo, matrix, color) {
+      const g = geo.index ? geo.toNonIndexed() : geo;
+      const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
+      const nm = new THREE.Matrix3().getNormalMatrix(matrix);
+      C.set(color == null ? 0xffffff : color);
+      for (let i = 0; i < p.count; i++) {
+        V.fromBufferAttribute(p, i).applyMatrix4(matrix);
+        this.pos.push(V.x, V.y, V.z);
+        if (n) { N.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); this.nor.push(N.x, N.y, N.z); } else this.nor.push(0, 1, 0);
+        if (u) this.uv.push(u.getX(i), u.getY(i)); else this.uv.push(0, 0);
+        this.col.push(C.r, C.g, C.b);
+      }
+      if (g !== geo) g.dispose();
+      return this;
+    }
+    // quadrilátero p0..p3 em sentido anti-horário visto de fora; uv = [u0,v0,u1,v1] (canto 0 e canto 2)
+    quad(p0, p1, p2, p3, uv, color) {
+      C.set(color == null ? 0xffffff : color);
+      const ax = p1[0] - p0[0], ay = p1[1] - p0[1], az = p1[2] - p0[2];
+      const bx = p2[0] - p0[0], by = p2[1] - p0[1], bz = p2[2] - p0[2];
+      N.set(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx).normalize();
+      const u0 = uv ? uv[0] : 0, v0 = uv ? uv[1] : 0, u1 = uv ? uv[2] : 1, v1 = uv ? uv[3] : 1;
+      const pts = [[p0, u0, v0], [p1, u1, v0], [p2, u1, v1], [p0, u0, v0], [p2, u1, v1], [p3, u0, v1]];
+      for (const [p, u, v] of pts) {
+        this.pos.push(p[0], p[1], p[2]); this.nor.push(N.x, N.y, N.z); this.uv.push(u, v); this.col.push(C.r, C.g, C.b);
+      }
+      return this;
+    }
+    triangle(p0, p1, p2, color) {
+      C.set(color == null ? 0xffffff : color);
+      const ax = p1[0] - p0[0], ay = p1[1] - p0[1], az = p1[2] - p0[2];
+      const bx = p2[0] - p0[0], by = p2[1] - p0[1], bz = p2[2] - p0[2];
+      N.set(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx).normalize();
+      for (const p of [p0, p1, p2]) { this.pos.push(p[0], p[1], p[2]); this.nor.push(N.x, N.y, N.z); this.uv.push(0, 0); this.col.push(C.r, C.g, C.b); }
+      return this;
+    }
+    get empty() { return this.pos.length === 0; }
+    build() {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+      g.computeBoundingSphere();
+      return g;
+    }
+    mesh(material) { return new THREE.Mesh(this.build(), material); }
+  }
+
+  // caixa com paredes texturizadas (u e v em metros / tamanho da célula); sem topo nem fundo
+  function walls(m, x0, x1, y0, y1, z0, z1, cw, ch, color, ou, ov) {
+    const w = x1 - x0, d = z1 - z0, h = y1 - y0;
+    ou = ou || 0; ov = ov || 0;
+    const uvx = [ou, ov + y0 / ch, ou + w / cw, ov + y1 / ch];
+    const uvz = [ou, ov + y0 / ch, ou + d / cw, ov + y1 / ch];
+    void h;
+    m.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], uvx, color); // sul (+z)
+    m.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], uvx, color); // norte
+    m.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], uvz, color); // leste
+    m.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], uvz, color); // oeste
+  }
+  function top(m, x0, x1, y, z0, z1, color) {
+    m.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], null, color);
+  }
+
+  /* Hora do dia: cada parte do cenário registra como muda. */
+  const TOD = {
+    mode: 'day',
+    fns: [],
+    on(fn) { this.fns.push(fn); fn(this.mode); },
+    apply(mode) { this.mode = mode; this.fns.forEach((f) => f(mode)); },
+    pick(day, dusk, night) { return this.mode === 'night' ? night : this.mode === 'dusk' ? dusk : day; },
+  };
+
+  // copa redonda: a geometria (cacho de esferas) vai de y = -0.68 a 1.0; a base fica dentro do tronco
+  const CAN_MIN = -0.68, CAN_MAX = 1.0;
+  function canopy(t) {
+    const bottom = t.trunkH - 0.45;
+    const sy = (t.top - bottom) / (CAN_MAX - CAN_MIN);
+    const posY = t.top - CAN_MAX * sy;
+    return { posY, sy, cy: posY + (CAN_MAX + CAN_MIN) / 2 * sy, ry: (CAN_MAX - CAN_MIN) / 2 * sy, bottom };
+  }
+
+  // qualidade gráfica (lida antes de montar o cenário)
+  let QUAL = 'alto';
+  try { const st = JSON.parse(localStorage.getItem('simdrone.settings') || '{}'); if (st.quality) QUAL = st.quality; else if (('ontouchstart' in window) || navigator.maxTouchPoints > 0) QUAL = 'leve'; } catch (e) { /* sem armazenamento */ }
+
+  window.U = { rng, canvas, texture, glowTexture, mat, Merger, walls, top, TOD, canopy, quality: QUAL };
+})();

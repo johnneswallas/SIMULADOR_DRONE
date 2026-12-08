@@ -1,0 +1,96 @@
+# Simulador de Drone
+
+Simulador para treinar voo de drone de câmera no estilo DJI (Mini, Air e Mavic), feito em Three.js.
+Roda no navegador, no PC (`.exe`) e no Android (`.apk`), com manete ou com alavancas na tela.
+O foco é o voo realista: física, vento, obstáculos, GPS, bússola e sinal do controle.
+
+Os programas prontos (`SimuladorDrone.exe` e `SimuladorDrone.apk`) estão nas **Releases** deste repositório.
+
+## Como abrir
+
+- Navegador: abra `index.html` ou dê dois cliques em `Abrir simulador.bat` (abre no Chrome).
+- PC: `SimuladorDrone.exe` (portátil, não precisa instalar).
+- Android: instale o `SimuladorDrone.apk`. A versão nova instala por cima da antiga, desde que seja assinada com a mesma chave (`empacotar/android/chave.jks`).
+
+## Estrutura
+
+- `index.html`: telas, menus, Ajustes e o HUD.
+- `js/three.min.js`: Three.js r128 local. Todos os scripts são clássicos, então funciona abrindo direto do disco (`file://`).
+- `js/sim.js`: física pura, a 200 passos por segundo e testável no Node. Inclui os modelos (`setModel`: mini, air, mavic), os modos Cine, Normal e Sport, o vento, as colisões, o telhado inclinado, a calçada, a volta para casa, a bateria e o limite de distância.
+- `js/navenv.js`:
+  - GPS: satélites tapados por prédios e coisas em cima do drone; câmera de baixo abaixo de 12 m de dia.
+  - Bússola: interferência perto de metal e de alta tensão (`world.magSources`).
+  - Sinal do piloto até o drone: alcance, atraso, imagem travando e volta para casa sem sinal.
+- `js/audio.js`: som sintetizado na hora (sem arquivos de áudio). Hélices, chiado do ar, Doppler, distância até o piloto, bipes de aviso e batida.
+- `js/world.js`: monta o mundo.
+- `js/util.js`: funções comuns.
+- O cenário:
+  - `js/city.js`: a cidade e toda a rede de ruas.
+  - `js/town.js`: cidade pequena a leste.
+  - `js/industry.js`: área industrial ao norte, com galpões, chaminés com fumaça, guindaste girando e alta tensão.
+  - `js/training.js`: campo de treino a noroeste, com 20 checkpoints.
+  - `js/farm.js`: a fazenda.
+- `js/life.js`: carros, caminhões, pessoas, vacas, galinhas e trator.
+- `js/exercises.js`: exercícios, incluindo o Campo de treinamento e o Contra o relógio. No Contra o relógio o sinal não cai.
+- `js/input.js`: manete, teclado e ações. `window.__np` é a manete repassada pelo app Android.
+- `js/touch.js`: alavancas e botões na tela.
+- `js/hud.js`: informações na tela e avisos.
+- `js/main.js`: laço principal, câmeras (drone, piloto, atrás), ajustes salvos, escolha rápida de realismo e o que aparece na tela.
+
+## Gerar o .exe e o .apk
+
+No Git Bash:
+
+```bash
+bash empacotar/gerar.sh        # os dois
+bash empacotar/gerar.sh exe    # só o do PC
+bash empacotar/gerar.sh apk    # só o do Android
+```
+
+O resultado fica em `dist/`.
+
+### Executável do PC
+
+O `.exe` é feito com Electron e electron-builder (portátil).
+
+Na primeira vez, rode `npm install` dentro de `empacotar/desktop`.
+
+### App do Android
+
+O APK é montado sem Gradle (aapt2, javac, d8, zipalign e apksigner), usando o JDK e o SDK portáteis em `C:\Users\john\AndroidBuild`:
+
+- `jdk/jdk-*`
+- `bt/android-*` (build-tools)
+- `pf/android-*/android.jar`
+
+Para lançar uma versão nova, aumente `--version-code` e `--version-name` em `gerar.sh` e `version` em `empacotar/desktop/package.json`.
+
+A chave de assinatura é `empacotar/android/chave.jks` (alias `simdrone`, a senha está em `gerar.sh`). **Use sempre a mesma chave.** Com outra chave, o celular não deixa atualizar o app por cima.
+
+## Histórico
+
+### v4
+
+- Modelos Mini, Air e Mavic.
+- Aceleração e freada próprias de cada modo; oscilação leve com o drone parado.
+- GPS, bússola e sinal realistas, com atraso da imagem.
+- Tela limpa: tecla V, clique na alavanca direita ou o botão ◐ no celular.
+
+### v5
+
+- Som do drone e bipes de aviso.
+- Ajustes organizados em seções, com a seção "Realismo":
+  - escolha rápida entre Tudo realista, Só o básico e Personalizado;
+  - som, bipes, bateria (duração, aviso e volta automática), GPS, bússola, sinal e alcance, e atraso da imagem.
+- Limite de distância.
+- Caixas "Mostrar" para escolher cada item da tela.
+- A bateria vem desligada por padrão.
+
+## Notas técnicas
+
+- Não usar `logarithmicDepthBuffer`, porque as ruas somem. Use `near` 0,1 (0,03 na câmera do drone) e `polygonOffset` na grama.
+- Testes no Chrome headless:
+  - use uma janela pequena;
+  - troque o `requestAnimationFrame` por `setTimeout` para acelerar e volte o real antes de capturar a tela;
+  - para testar o som, use `--autoplay-policy=no-user-gesture-required`.
+- A física (`js/sim.js`) pode ser testada direto no Node, sem navegador.

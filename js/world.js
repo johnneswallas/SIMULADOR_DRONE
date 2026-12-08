@@ -1,0 +1,318 @@
+/* Cenário: chão, árvores, rede elétrica, torre, argolas, alvos; junta cidade, fazenda e movimento. */
+(function () {
+  'use strict';
+  const { mat, Merger, TOD } = U;
+
+  const HOME = { x: 0, y: 0, z: 0, heading: 0 };
+  const PILOT = { x: 0, y: 1.7, z: 7 };
+
+  // percurso de argolas (a direção de cada argola é calculada pelo caminho)
+  const RING_POINTS = [
+    [0, 3, -25], [0, 6, -60], [-25, 7, -85], [-60, 5, -95], [-90, 9, -60], [-90, 4, -10],
+    [-60, 5, 40], [-20, 9, 55], [25, 6, 40], [40, 14, 0], [55, 18, -45],
+    [85, 8, -100], [85, 8, -150], [40, 16, -150], [10, 8, -80],
+  ];
+  const RING_R = 1.6, RING_TUBE = 0.12;
+
+  const PADS = [
+    { x: 0, y: 0, z: -45, label: '1' },
+    { x: 38, y: 0, z: 32, label: '2' },
+    { x: 70, y: 15, z: -100, label: '3' },   // telhado
+    { x: -48, y: 0, z: -105, label: '4' },   // perto da rede elétrica
+    { x: -100, y: 0, z: 20, label: '5' },
+  ];
+  const PAD_R = 2;
+
+  function build(scene) {
+    const R = U.rng(12345);
+    const obstacles = [];
+    const mapItems = { boxes: [], trees: [], poles: [], segs: [], roads: [], circles: [], areas: [], fences: [] };
+    const add = (o) => { obstacles.push(Sim.addBounds(o)); return o; };
+
+    /* ---------- chão: grama com grade de 10 m (linha forte a cada 50 m) ---------- */
+    const gtex = U.texture(U.canvas(1024, 1024, (g) => {
+      g.fillStyle = '#6f9152'; g.fillRect(0, 0, 1024, 1024);
+      for (let i = 0; i < 7000; i++) {
+        g.fillStyle = 'hsla(' + (82 + R() * 22) + ',34%,' + (30 + R() * 16) + '%,.8)';
+        g.beginPath(); g.arc(R() * 1024, R() * 1024, 1 + R() * 3.2, 0, Math.PI * 2); g.fill();
+      }
+      g.fillStyle = 'rgba(40,60,25,.45)';
+      for (let k = 1; k < 5; k++) { const p = k * 1024 / 5; g.fillRect(p - 1, 0, 3, 1024); g.fillRect(0, p - 1, 1024, 3); }
+      g.fillStyle = 'rgba(30,45,18,.7)';
+      g.fillRect(0, 0, 5, 1024); g.fillRect(0, 0, 1024, 5);
+    }), 80, 80);
+    gtex.anisotropy = 16;
+    // polygonOffset empurra a grama para trás: ruas e plantações por cima não piscam
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshLambertMaterial({ map: gtex, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }));
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    /* ---------- base (H) ---------- */
+    scene.add(padMesh(HOME.x, 0.04, HOME.z, 1.4, 'H', '#f2f2f2', '#2d2d2d'));
+
+    /* ---------- cidade e fazenda ---------- */
+    const city = City.build(scene, add, mapItems);
+    const farm = Farm.build(scene, add, mapItems);
+    const town = Town.build(scene, add, mapItems);
+    const industry = Industry.build(scene, add, mapItems);
+    const training = Training.build(scene, add, mapItems);
+    mapItems.circles.push(...city.circles);
+    mapItems.areas.push(...city.areas);
+
+    /* ---------- rede elétrica ---------- */
+    const poleZ = [120, 70, 20, -30, -80, -130, -180, -230];
+    const poleX = -60, poleH = 11, wireY = 10.5, sag = 1.2;
+    const poles = new Merger();
+    const wireMat = new THREE.LineBasicMaterial({ color: 0x1a1a1a });
+    poleZ.forEach((z) => {
+      add({ type: 'frustum', x: poleX, z, y0: 0, y1: poleH, r0: 0.16, r1: 0.12, label: 'poste' });
+      add({ type: 'box', minX: poleX - 1.2, maxX: poleX + 1.2, minY: poleH - 0.7, maxY: poleH - 0.5, minZ: z - 0.06, maxZ: z + 0.06, label: 'poste' });
+      mapItems.poles.push({ x: poleX, z });
+      poles.add(new THREE.CylinderGeometry(0.12, 0.16, poleH, 12), mat(poleX, poleH / 2, z), 0x8a7f72);
+      poles.add(new THREE.BoxGeometry(2.4, 0.2, 0.12), mat(poleX, poleH - 0.6, z), 0x7a6f62);
+      for (const off of [-1, 0, 1]) poles.add(new THREE.CylinderGeometry(0.05, 0.07, 0.25, 10), mat(poleX + off, poleH - 0.38, z), 0xd9d4c7);
+    });
+    scene.add(poles.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
+    for (let k = 0; k < poleZ.length - 1; k++) {
+      for (const off of [-1, 0, 1]) {
+        const x = poleX + off, za = poleZ[k], zb = poleZ[k + 1];
+        const pts = [];
+        const N = 10;
+        for (let n = 0; n <= N; n++) {
+          const t = n / N;
+          pts.push(new THREE.Vector3(x, wireY - sag * 4 * t * (1 - t), za + (zb - za) * t));
+        }
+        for (let n = 0; n < N; n++) {
+          add({ type: 'seg', ax: pts[n].x, ay: pts[n].y, az: pts[n].z, bx: pts[n + 1].x, by: pts[n + 1].y, bz: pts[n + 1].z, r: 0.02, label: 'fio elétrico' });
+        }
+        scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wireMat));
+      }
+      mapItems.segs.push({ ax: poleX, az: poleZ[k], bx: poleX, bz: poleZ[k + 1] });
+    }
+
+    /* ---------- torre com estais e luz vermelha ---------- */
+    const T = { x: -140, z: -40, h: 55 };
+    add({ type: 'frustum', x: T.x, z: T.z, y0: 0, y1: T.h, r0: 2.2, r1: 0.5, label: 'torre' });
+    mapItems.poles.push({ x: T.x, z: T.z, big: true });
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 2.2, T.h, 4, 12, true), new THREE.MeshLambertMaterial({ color: 0xc0392b, wireframe: true }));
+    tower.position.set(T.x, T.h / 2, T.z); scene.add(tower);
+    const tLightMat = new THREE.MeshBasicMaterial({ color: 0xff2020 });
+    const tLight = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 8), tLightMat);
+    tLight.position.set(T.x, T.h + 0.3, T.z); scene.add(tLight);
+    const tGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: U.glowTexture('rgba(255,60,60,1)', 'rgba(255,0,0,.35)'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    tGlow.scale.set(6, 6, 1); tGlow.position.copy(tLight.position); scene.add(tGlow);
+    for (let a = 0; a < 3; a++) {
+      const ang = a * 2 * Math.PI / 3 + 0.4;
+      const ax = T.x + Math.cos(ang) * 30, az = T.z + Math.sin(ang) * 30;
+      add({ type: 'seg', ax: T.x, ay: 42, az: T.z, bx: ax, by: 0, bz: az, r: 0.03, label: 'cabo da torre' });
+      mapItems.segs.push({ ax: T.x, az: T.z, bx: ax, bz: az });
+      scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(T.x, 42, T.z), new THREE.Vector3(ax, 0, az)]), wireMat));
+    }
+
+    /* ---------- argolas ---------- */
+    const rings = RING_POINTS.map((p, i) => {
+      const prev = i === 0 ? [HOME.x, 0, HOME.z] : RING_POINTS[i - 1];
+      const next = RING_POINTS[i + 1];
+      let dx = p[0] - prev[0], dz = p[2] - prev[2];
+      let l = Math.hypot(dx, dz); dx /= l; dz /= l;
+      if (next) {
+        let ex = next[0] - p[0], ez = next[2] - p[2];
+        const le = Math.hypot(ex, ez); ex /= le; ez /= le;
+        dx += ex; dz += ez; l = Math.hypot(dx, dz); dx /= l; dz /= l;
+      }
+      const heading = Math.atan2(dx, -dz);
+      const o = { type: 'ring', x: p[0], y: p[1], z: p[2], nx: dx, nz: dz, R: RING_R, tube: RING_TUBE, heading, label: 'argola', index: i };
+      const mesh = new THREE.Mesh(new THREE.TorusGeometry(RING_R, RING_TUBE, 14, 48), new THREE.MeshLambertMaterial({ color: 0xff9f1c, emissive: 0x000000 }));
+      mesh.position.set(p[0], p[1], p[2]);
+      mesh.rotation.y = -heading;
+      mesh.visible = false;
+      scene.add(mesh);
+      o.mesh = mesh;
+      return Sim.addBounds(o);
+    });
+
+    /* ---------- alvos de pouso ---------- */
+    const pads = PADS.map((p) => {
+      const mesh = padMesh(p.x, p.y + 0.04, p.z, PAD_R, p.label, '#ffd23f', '#1d3557');
+      mesh.visible = false;
+      scene.add(mesh);
+      return Object.assign({ r: PAD_R, mesh }, p);
+    });
+
+    /* ---------- árvores ---------- */
+    const FA = Farm.AREA;
+    const blocked = (x, z) => {
+      if (Math.hypot(x - HOME.x, z - HOME.z) < 30) return true;
+      if (Math.hypot(x - PILOT.x, z - PILOT.z) < 12) return true;
+      if (x > 44 && x < 216 && z < -44 && z > -276) return true;   // centro
+      if (x > 44 && x < 246 && z > 38 && z < 242) return true;     // bairro
+      if (x > FA.x0 - 3 && x < FA.x1 + 3 && z > FA.z0 - 3 && z < FA.z1 + 3) return true; // fazenda
+      if (Math.abs(x - 55) < 9 && z > -246 && z < 242) return true; // avenida
+      if (Math.abs(z - 50) < 6 && x > -145 && x < 60) return true;  // estrada de terra
+      if (Math.abs(x - poleX) < 6 && z < 130 && z > -240) return true;
+      const inA = (a, pad) => x > a.x0 - pad && x < a.x1 + pad && z > a.z0 - pad && z < a.z1 + pad;
+      if (inA(Town.AREA, 6) || inA(Industry.AREA, 6) || inA(Training.AREA, 8)) return true;
+      if (Math.abs(z + 287) < 12 && x > -40 && x < 290) return true;   // linha de alta tensão
+      if (Math.hypot(x - T.x, z - T.z) < 8) return true;
+      for (const p of PADS) if (Math.hypot(x - p.x, z - p.z) < 9) return true;
+      let a = [HOME.x, 0, HOME.z];
+      for (const b of RING_POINTS) {
+        if (distSeg(x, z, a[0], a[2], b[0], b[2]) < 8) return true;
+        a = b;
+      }
+      return false;
+    };
+    const trees = [];
+    let tries = 0;
+    const NTREES = U.quality === 'leve' ? 140 : U.quality === 'medio' ? 210 : 280;
+    while (trees.length < NTREES && tries < 9000) {
+      tries++;
+      const x = (R() - 0.5) * 560, z = (R() - 0.5) * 560;
+      if (blocked(x, z)) continue;
+      const kind = R() < 0.45 ? 'pine' : 'round';
+      const trunkH = 1.5 + R() * 2.5;
+      const top = trunkH + 3 + R() * 9;
+      const rad = kind === 'pine' ? 1.6 + R() * 1.6 : 1.8 + R() * 2.2;
+      trees.push({ x, z, kind, trunkH, top, rad });
+    }
+    trees.push(...city.trees, ...farm.trees, ...town.trees);
+    buildTrees(scene, trees, add, mapItems, R);
+
+    /* ---------- biruta ---------- */
+    const sock = makeWindsock();
+    sock.group.position.set(4, 0, 3);
+    scene.add(sock.group);
+
+    /* ---------- movimento ---------- */
+    const life = Life.build(scene, add, {
+      routes: city.routes.concat(town.routes), parked: city.parked.concat(town.parked),
+      walkers: city.walkers.concat(farm.walkers, town.walkers, industry.walkers),
+      truckRoutes: industry.truckRoutes, parkedTrucks: industry.parkedTrucks, farm,
+    });
+
+    /* ---------- o que atrapalha a bússola (metal e corrente elétrica) ---------- */
+    const magSources = [];
+    const ms = (o) => magSources.push(Object.assign({ ph: magSources.length * 1.7 }, o));
+    for (const x of [-20, 75, 170, 265]) ms({ x, y: 0, z: -287, bx: x, by: 30, bz: -287, rad: 2, r: 12, s: 1.0 }); // torres de alta tensão
+    ms({ x: -20, y: 21, z: -287, bx: 265, by: 21, bz: -287, rad: 0, r: 12, s: 0.9 });                         // fios de alta tensão
+    ms({ x: 108, y: 0, z: -432, bx: 108, by: 42, bz: -432, rad: 1, r: 12, s: 1.1 });                           // guindaste
+    for (const [x, z] of [[182, -409], [182, -447], [242, -409], [242, -447]]) ms({ x, y: 0, z, bx: x, by: 12, bz: z, rad: 7.5, r: 10, s: 0.8 }); // tanques
+    ms({ x: 212, y: 8.5, z: -452, rad: 6, r: 9, s: 0.8 });                                                       // tanque esférico
+    for (const x of [176, 189]) ms({ x, y: 0, z: -369, bx: x, by: 20, bz: -369, rad: 4, r: 7, s: 0.6 });        // silos
+    for (const z of [-398, -401.3, -418, -421.3, -445, -448.3]) ms({ x: 60, y: 2, z, bx: 152, by: 2, bz: z, rad: 1.2, r: 6, s: 0.5 }); // contêineres
+    ms({ x: 212, y: 7.5, z: -357, bx: 212, by: 7.5, bz: -437, rad: 0.5, r: 6, s: 0.5 });                       // canos suspensos
+    ms({ x: T.x, y: 0, z: T.z, bx: T.x, by: T.h, bz: T.z, rad: 1, r: 10, s: 0.9 });                             // torre vermelha
+    ms({ x: poleX, y: wireY, z: poleZ[0], bx: poleX, by: wireY, bz: poleZ[poleZ.length - 1], rad: 0, r: 4, s: 0.5 }); // rede elétrica da fazenda
+    ms({ x: 312, y: 0, z: -123, bx: 312, by: 28, bz: -123, rad: 3, r: 8, s: 0.6 });                             // caixa d'água de aço
+
+    // luz da torre pisca; brilho à noite
+    let blink = 0;
+    TOD.on(() => { tGlow.visible = TOD.mode !== 'day'; });
+    function update(dt, env) {
+      life.update(dt);
+      const w = env ? Sim.windAt(env.wind, { x: 220, y: 45, z: -340 }, 1) : null;
+      industry.update(dt, w);
+      blink += dt;
+      const on = (blink % 1.5) < 0.75;
+      tLightMat.color.setHex(on ? 0xff2020 : 0x550808);
+      tGlow.material.opacity = on ? 1 : 0.1;
+    }
+
+    return {
+      obstacles, dynamic: life.dynamic.concat(industry.dynamic), rings, pads, home: HOME, pilot: PILOT, mapItems, windsock: sock, update, training, life, magSources,
+      groundY: (x, z, y) => Sim.groundY(obstacles, x, z, y),
+    };
+  }
+
+  /* ---------- árvores redondas (cachos de esferas) e pinheiros (cones em camadas) ---------- */
+  function buildTrees(scene, trees, add, mapItems, R) {
+    const pineG = new Merger();
+    pineG.add(new THREE.ConeGeometry(1, 0.55, 18), mat(0, 0.275, 0), 0xd9e6d0);
+    pineG.add(new THREE.ConeGeometry(0.78, 0.5, 18), mat(0, 0.55, 0), 0xeaf2e2);
+    pineG.add(new THREE.ConeGeometry(0.52, 0.42, 18), mat(0, 0.79, 0), 0xffffff);
+    const roundG = new Merger();
+    const blobs = [[0, 0.12, 0, 0.74], [0.42, -0.12, 0.2, 0.56], [-0.42, -0.1, -0.2, 0.58], [0.05, -0.15, -0.46, 0.52], [0, 0.5, 0.04, 0.5]];
+    blobs.forEach(([x, y, z, r], k) => roundG.add(new THREE.SphereGeometry(r, 13, 9), mat(x, y, z), k === 4 ? 0xffffff : 0xe2ecd8));
+    const trunkGeo = new THREE.CylinderGeometry(0.18, 0.26, 1, 10); trunkGeo.translate(0, 0.5, 0);
+    const pines = trees.filter((t) => t.kind === 'pine'), rounds = trees.filter((t) => t.kind !== 'pine');
+    const trunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), trees.length);
+    const pineMesh = new THREE.InstancedMesh(pineG.build(), new THREE.MeshLambertMaterial({ vertexColors: true }), Math.max(1, pines.length));
+    const roundMesh = new THREE.InstancedMesh(roundG.build(), new THREE.MeshLambertMaterial({ vertexColors: true }), Math.max(1, rounds.length));
+    const C = new THREE.Color();
+    let ip = 0, ir = 0;
+    trees.forEach((t, k) => {
+      add({ type: 'frustum', x: t.x, z: t.z, y0: 0, y1: t.trunkH, r0: 0.26, r1: 0.18, label: 'árvore' });
+      trunkMesh.setMatrixAt(k, mat(t.x, 0, t.z, 0, 1, t.trunkH, 1));
+      if (t.color) C.setHex(t.color).offsetHSL(0, 0, (R() - 0.5) * 0.06);
+      else C.setHSL(0.27 + R() * 0.08, 0.45 + R() * 0.2, 0.22 + R() * 0.1);
+      if (t.kind === 'pine') {
+        const base = t.trunkH - 0.5;
+        add({ type: 'frustum', x: t.x, z: t.z, y0: base, y1: t.top, r0: t.rad, r1: 0, label: 'árvore' });
+        pineMesh.setMatrixAt(ip, mat(t.x, base, t.z, R() * 6.28, t.rad, t.top - base, t.rad)); pineMesh.setColorAt(ip, C); ip++;
+      } else {
+        // copa oval apoiada no tronco; colisão por esferas empilhadas
+        const cp = U.canopy(t);
+        const n = Math.max(1, Math.round(cp.ry / (t.rad * 0.75)));
+        for (let k = 0; k < n; k++) {
+          const yk = n === 1 ? cp.cy : cp.bottom + t.rad * 0.7 + (t.top - t.rad * 0.7 - cp.bottom - t.rad * 0.7) * k / (n - 1);
+          add({ type: 'sphere', x: t.x, y: yk, z: t.z, r: Math.min(t.rad, cp.ry) * 0.95, label: 'árvore' });
+        }
+        roundMesh.setMatrixAt(ir, mat(t.x, cp.posY, t.z, R() * 6.28, t.rad, cp.sy, t.rad)); roundMesh.setColorAt(ir, C); ir++;
+      }
+      mapItems.trees.push({ x: t.x, z: t.z, r: t.rad });
+    });
+    scene.add(trunkMesh); if (pines.length) scene.add(pineMesh); if (rounds.length) scene.add(roundMesh);
+  }
+
+  function distSeg(px, pz, ax, az, bx, bz) {
+    const ux = bx - ax, uz = bz - az;
+    const L2 = ux * ux + uz * uz;
+    let t = ((px - ax) * ux + (pz - az) * uz) / (L2 || 1);
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (ax + ux * t), pz - (az + uz * t));
+  }
+
+  function padMesh(x, y, z, r, text, fg, bg) {
+    const c = U.canvas(256, 256, (g) => {
+      g.fillStyle = bg; g.beginPath(); g.arc(128, 128, 126, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = fg; g.lineWidth = 10; g.beginPath(); g.arc(128, 128, 112, 0, Math.PI * 2); g.stroke();
+      g.lineWidth = 4; g.beginPath(); g.arc(128, 128, 60, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = fg; g.font = 'bold 120px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(text, 128, 136);
+    });
+    const m = new THREE.Mesh(new THREE.CircleGeometry(r, 48), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, y, z);
+    return m;
+  }
+
+  function makeWindsock() {
+    const group = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 4, 10), new THREE.MeshLambertMaterial({ color: 0xdddddd }));
+    pole.position.y = 2; group.add(pole);
+    const c = U.canvas(128, 16, (g) => {
+      for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? '#ffffff' : '#ff5a1f'; g.fillRect(i * 128 / 5, 0, 128 / 5 + 1, 16); }
+    });
+    const geo = new THREE.CylinderGeometry(0.06, 0.18, 1.4, 16, 1, true);
+    geo.rotateZ(Math.PI / 2); // eixo ao longo de X
+    geo.translate(0.7, 0, 0);
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i));
+    const sock = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c), side: THREE.DoubleSide }));
+    const pivot = new THREE.Group();
+    pivot.position.y = 3.9;
+    pivot.add(sock);
+    group.add(pivot);
+    return {
+      group,
+      update(w) {
+        const sp = Math.hypot(w.x, w.z);
+        const yaw = Math.atan2(-w.z, w.x); // aponta para onde o vento vai
+        const droop = Math.max(0, 1 - sp / 8) * (Math.PI / 2 - 0.15);
+        pivot.rotation.set(0, yaw, -droop, 'YXZ');
+      },
+    };
+  }
+
+  window.World = { build, HOME, PILOT, PAD_R };
+})();
