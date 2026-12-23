@@ -1,4 +1,4 @@
-const Sim = require(process.argv[2]);
+const Sim = require(require('path').resolve(process.argv[2] || require('path').join(__dirname, '..', 'js', 'sim.js')));
 function run(model, speeds, label, secs = 25) {
   Sim.setModel(model); Sim.setSpeeds(speeds);
   const d = Sim.createDrone({ x: 0, y: 0, z: 0, heading: 0 }); d.mode = 'sport';

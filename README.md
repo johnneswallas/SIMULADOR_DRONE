@@ -143,7 +143,13 @@ Etapa 2, parque de filmagem (`js/park.js` e `js/filming.js`). O parque tem 300 �
   - enquadramento: o alvo no quadro e nos 2/3 centrais;
   - suavidade: trancos de giro, de gimbal e de aceleração;
   - distância, órbita (volta completa, raio e altura constantes) ou paralelo.
-- Testes no Chrome sem janela ficam em `testes/`: `npm install` e depois `node run.js`, `node audit.js` ou `node phys.js ../js/sim.js`.
+- Fazenda nova:
+  - 3º galpão fechado, com colheitadeira, plataforma de corte na carreta, trator, adubo e bancada.
+  - Barracão aberto (só colunas e telhado), com caminhão graneleiro, trator com plantadeira, caminhonete e tanque de diesel.
+  - Silo meio cheio de soja, onde dá para entrar pela porta de inspeção (a 10 m, com escada e plataforma) ou pela escotilha do telhado, e pousar no grão. Dentro dele o GPS e o sinal caem.
+  - Segundo silo, elevador de grãos com bicas e cabos de aço, e lugar de decolagem "silos e barracão".
+  - Novo tipo de colisão `tube` (`sim.js`): casca de revolução com aberturas, usada nas paredes e no telhado cônico do silo.
+- Testes no Chrome sem janela ficam em `testes/`: `npm install` e depois `node run.js`, `node audit.js` ou `node phys.js`.
 
 ## Notas técnicas
 

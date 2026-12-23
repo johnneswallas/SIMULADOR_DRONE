@@ -33,6 +33,12 @@
         over.push({ k: 'seg', o, solid: 1 });
       } else if (o.type === 'roof') {
         over.push({ k: 'roof', o, solid: 1 });
+      } else if (o.type === 'tube' && Math.max(o.r0, o.r1) >= 3) { // silo, caixa d'água: chapa de metal
+        const r = Math.max(o.r0, o.r1), y0 = Math.min(o.y0, o.y1), y1 = Math.max(o.y0, o.y1);
+        if (Math.abs(o.r0 - o.r1) < 0.5) { // parede
+          if (y1 >= 10) tall.push({ x0: o.x - r, x1: o.x + r, z0: o.z - r, z1: o.z + r, y1 });
+          blk.push({ x0: o.x - r * 0.85, x1: o.x + r * 0.85, y0, y1, z0: o.z - r * 0.85, z1: o.z + r * 0.85, a: 0.3 });
+        } else over.push({ k: 'tube', o, solid: 1 }); // telhado cônico
       }
     }
     const ctx = { tall, over, blk, mag: world.magSources || [], t: { gps: 1e9, link: 1e9 }, st: null };
@@ -81,6 +87,7 @@
       if (it.k === 'box') above = o.minY > p.y && o.minY - p.y < 40;
       else if (it.k === 'sph') above = o.y - o.r * 0.5 > p.y && Math.hypot(p.x - o.x, p.z - o.z) < o.r * 0.9;
       else if (it.k === 'roof') above = o.y0 > p.y;
+      else if (it.k === 'tube') above = Math.min(o.y0, o.y1) > p.y && Math.hypot(p.x - o.x, p.z - o.z) < Math.max(o.r0, o.r1);
       else if (it.k === 'seg') {
         const ux = o.bx - o.ax, uz = o.bz - o.az, L2 = ux * ux + uz * uz || 1;
         const t = clamp(((p.x - o.ax) * ux + (p.z - o.az) * uz) / L2, 0, 1);
@@ -91,6 +98,7 @@
         // teto grande em cima (dentro de galpão, embaixo de laje): quase nenhum satélite
         if (it.k === 'box' && (o.maxX - o.minX) * (o.maxZ - o.minZ) >= 60) big = 1;
         else if (it.k === 'roof' && (o.x1 - o.x0) * (o.z1 - o.z0) >= 60) big = 1;
+        else if (it.k === 'tube') big = 1;
       }
     }
     return { b, solid, leaves, big };

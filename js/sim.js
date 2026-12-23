@@ -232,7 +232,27 @@
     if (d >= rad || d < 1e-6) return null;
     return { nx: dx / d, ny: dy / d, nz: dz / d, depth: rad - d };
   }
-  const HIT = { box: hitBox, frustum: hitFrustum, sphere: hitSphere, seg: hitSeg, ring: hitRing, roof: hitRoof };
+  /* casca de revolução (parede de silo, de caixa d'água, telhado cônico; dá para entrar):
+     perfil = segmento de (r0, y0) a (r1, y1) girado em volta de (x, z), com meia espessura t.
+     holes: aberturas [{ a: ângulo do centro (atan2(dz, dx)), hw: meia largura em m, y0, y1 }] (portas, janelas) */
+  function hitTube(o, p, rad) {
+    if (p.y < Math.min(o.y0, o.y1) - o.t - rad || p.y > Math.max(o.y0, o.y1) + o.t + rad) return null;
+    const dx = p.x - o.x, dz = p.z - o.z, dh = len2(dx, dz);
+    const ex = o.r1 - o.r0, ey = o.y1 - o.y0, L = ex * ex + ey * ey;
+    const u = clamp(((dh - o.r0) * ex + (p.y - o.y0) * ey) / L, 0, 1);
+    const qx = o.r0 + ex * u, qy = o.y0 + ey * u;
+    let mx = dh - qx, my = p.y - qy;
+    const d = Math.sqrt(mx * mx + my * my), lim = o.t + rad;
+    if (d >= lim) return null;
+    if (o.holes) {
+      const a = Math.atan2(dz, dx);
+      for (const h of o.holes) if (Math.abs(angDiff(a, h.a)) * qx < h.hw - rad * 0.5 && p.y > h.y0 + rad * 0.5 && p.y < h.y1 - rad * 0.5) return null;
+    }
+    if (d < 1e-6) { mx = -ey; my = ex; } // em cima da linha: empurra para o lado de fora
+    const dl = Math.sqrt(mx * mx + my * my) || 1, hx = dh > 1e-6 ? dx / dh : 1, hz = dh > 1e-6 ? dz / dh : 0;
+    return { nx: hx * mx / dl, ny: my / dl, nz: hz * mx / dl, depth: lim - d };
+  }
+  const HIT = { box: hitBox, frustum: hitFrustum, sphere: hitSphere, seg: hitSeg, ring: hitRing, roof: hitRoof, tube: hitTube };
 
   // devolve a colisão mais funda; boxes cujo topo serve de chão são ignorados por cima
   function collide(obstacles, p, rad) {
@@ -303,6 +323,7 @@
   function addBounds(o) {
     switch (o.type) {
       case 'box': o.bx0 = o.minX; o.bx1 = o.maxX; o.bz0 = o.minZ; o.bz1 = o.maxZ; o.by1 = o.maxY; break;
+      case 'tube': { const r = Math.max(o.r0, o.r1) + o.t; o.bx0 = o.x - r; o.bx1 = o.x + r; o.bz0 = o.z - r; o.bz1 = o.z + r; o.by1 = Math.max(o.y0, o.y1) + o.t; break; }
       case 'frustum': { const r = Math.max(o.r0, o.r1); o.bx0 = o.x - r; o.bx1 = o.x + r; o.bz0 = o.z - r; o.bz1 = o.z + r; o.by1 = o.y1; break; }
       case 'sphere': o.bx0 = o.x - o.r; o.bx1 = o.x + o.r; o.bz0 = o.z - o.r; o.bz1 = o.z + o.r; o.by1 = o.y + o.r; break;
       case 'seg': o.bx0 = Math.min(o.ax, o.bx) - o.r; o.bx1 = Math.max(o.ax, o.bx) + o.r; o.bz0 = Math.min(o.az, o.bz) - o.r; o.bz1 = Math.max(o.az, o.bz) + o.r; o.by1 = Math.max(o.ay, o.by) + o.r; break;

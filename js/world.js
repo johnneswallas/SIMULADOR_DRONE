@@ -266,6 +266,7 @@
     spot('treino', 'Campo de treinamento (largada)', training.start.x, training.start.z, training.start.heading);
     spot('fazenda', 'Fazenda (terreiro)', -112, 62, 0);
     spot('fazenda2', 'Fazenda nova (pátio dos galpões)', -8, 338, Math.PI);
+    spot('fazenda2b', 'Fazenda nova (silos e barracão)', 40, 420, 0);
     spot('pivo', 'Fazenda nova (ao lado do pivô)', -64, 492, -Math.PI / 2);
     spot('industria', 'Área industrial', 100, -335, 0);
     spot('cidade', 'Cidade pequena (praça)', 400, -35, 0);

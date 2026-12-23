@@ -17,7 +17,7 @@
     { dir: 'ns', c: 45, a: 426, b: 637, half: 2.5 },
   ];
   const YARD = { x0: -56, x1: 61, z0: 326, z1: 424 };
-  const SHEDS = [{ cx: -25, cz: 364, w: 30, d: 20 }, { cx: 20, cz: 364, w: 26, d: 20 }];
+  const SHEDS = [{ cx: -25, cz: 364, w: 30, d: 20 }, { cx: 20, cz: 364, w: 26, d: 20 }, { cx: -30, cz: 402, w: 34, d: 20 }];
   const WALL_H = 7, RIDGE = 2.6, DOOR_N = [12, 6.2], DOOR_S = [10, 5.6];
   const PIG = { x0: 64, x1: 96, z0: 332, z1: 368, roof: { x0: 66, x1: 92, z0: 334, z1: 346, y0: 2.5, y1: 3.3 }, rail: 0.85 };
   const HEN = { x0: 102, x1: 134, z0: 332, z1: 368, roof: { x0: 104, x1: 130, z0: 334, z1: 344, y0: 2.3, y1: 3.0 }, rail: 1.5 };
@@ -231,6 +231,130 @@
     put(m, base, BOX, 0x2e7d4f, 0, 2.0, 0.9, 2.5, 1.6, 6.0);
     put(m, base, BOX, 0xd9b45a, 0, 2.82, 0.9, 2.3, 0.08, 5.8);
     for (const sx of [-1, 1]) for (const z of [-3.6, 1.9, 3.3]) wheel(m, base, sx * 1.05, 0.5, z, 0.5, 0.38, TIRE, 0xbbbbbb);
+  }
+  /* ---------- pátio sul: máquinas do 3º galpão, barracão aberto, silos e elevador de grãos ---------- */
+  function buildMachineYard(scene, add, mapItems, magSources) {
+    const m = new Merger();
+    const at = (x, z, h) => mat(x, 0, z, -h);
+    const sbox = (x0, x1, y0, y1, z0, z1, label) => add({ type: 'box', minX: x0, maxX: x1, minY: y0, maxY: y1, minZ: z0, maxZ: z1, label });
+    // 3º galpão (fechado, x -47..-13, z 392..412): colheitadeira sem plataforma, plataforma na carreta, trator, adubo e bancada
+    combineGeo(m, at(-39, 402, 0), false);
+    sbox(-40.9, -37.1, 0, 4.9, 397.5, 406.5, 'colheitadeira');
+    const hb = at(-21, 397.5, 0);
+    put(m, hb, BOX, 0x555b60, 0, 0.75, 0, 8.4, 0.25, 2.0);                      // carreta
+    for (const sx of [-3.2, 3.2]) for (const sz of [-0.9, 0.9]) wheel(m, hb, sx, 0.4, sz, 0.4, 0.25, TIRE, 0xbbbbbb);
+    put(m, hb, BOX, 0xe8c32e, 0, 1.25, 0.2, 7.6, 0.7, 1.5);                     // plataforma de corte
+    put(m, hb, BOX, 0xe8c32e, 0, 1.75, 0.8, 7.6, 1.0, 0.15);
+    for (const sx of [-1, 1]) put(m, hb, CONE, 0xe8c32e, sx * 3.75, 1.25, -0.6, 0.25, 0.9, 0.25, 0, -Math.PI / 2);
+    sbox(-25.4, -16.6, 0, 2.3, 396.3, 398.7, 'plataforma de corte');
+    tractorGeo(m, at(-24, 407, Math.PI), 0x2f6fb0, false);
+    sbox(-25.3, -22.7, 0, 3.0, 404.6, 409.4, 'trator');
+    for (const [x, z] of [[-16, 409], [-17.4, 409], [-16, 410.4], [-17.4, 410.4]]) m.add(BOX, mat(x, 0.55, z, 0, 1.2, 1.1, 1.2), 0xf3f0e6); // big bags de adubo
+    sbox(-18.1, -15.3, 0, 1.1, 408.3, 411.1, 'adubo');
+    m.add(BOX, mat(-14.2, 0.45, 400, 0, 0.9, 0.9, 5), 0x6a4b33); m.add(BOX, mat(-14.2, 1.6, 400, 0, 0.3, 1.4, 5), 0x8a8f94); // bancada e painel
+    sbox(-14.7, -13.7, 0, 2.3, 397.5, 402.5, 'bancada');
+
+    // barracão aberto (x -2..30, z 392..412): só colunas e telhado
+    const B = { x0: -2, x1: 30, z0: 392, z1: 412, eave: 5.2, ridge: 6.6 }, zc = (B.z0 + B.z1) / 2, ov = 0.7;
+    const roofM = new Merger();
+    const ey = B.eave - ov * (B.ridge - B.eave) / ((B.z1 - B.z0) / 2);
+    roofM.quad([B.x0 - ov, ey, B.z1 + ov], [B.x1 + ov, ey, B.z1 + ov], [B.x1 + ov, B.ridge, zc], [B.x0 - ov, B.ridge, zc], null, 0x9aa3a8);
+    roofM.quad([B.x1 + ov, ey, B.z0 - ov], [B.x0 - ov, ey, B.z0 - ov], [B.x0 - ov, B.ridge, zc], [B.x1 + ov, B.ridge, zc], null, 0x9aa3a8);
+    scene.add(roofM.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    add({ type: 'roof', x0: B.x0 - ov, x1: B.x1 + ov, z0: B.z0 - ov, z1: B.z1 + ov, zc, y0: ey, y1: B.ridge, label: 'telhado do barracão' });
+    for (let x = B.x0; x <= B.x1 + 0.01; x += 8) for (const z of [B.z0, B.z1]) {
+      m.add(BOX, mat(x, B.eave / 2, z, 0, 0.3, B.eave, 0.3), 0x3f4a52);
+      sbox(x - 0.15, x + 0.15, 0, B.eave, z - 0.15, z + 0.15, 'coluna do barracão');
+    }
+    for (let x = B.x0; x <= B.x1 + 0.01; x += 8) { // tesouras
+      m.add(BOX, mat(x, B.eave + 0.05, zc, 0, 0.12, 0.15, B.z1 - B.z0), 0x4f5a62);
+      add({ type: 'seg', ax: x, ay: B.eave, az: B.z0, bx: x, by: B.eave, bz: B.z1, r: 0.1, label: 'tesoura do barracão' });
+    }
+    top(m, B.x0, B.x1, 0.035, B.z0, B.z1, 0x9a9a96);
+    mapItems.boxes.push({ minX: B.x0, maxX: B.x1, minZ: B.z0, maxZ: B.z1 });
+    grainTruckGeo(m, at(4, 402, 0));
+    sbox(2.75, 5.25, 0, 2.9, 397.5, 406.1, 'caminhão graneleiro');
+    tractorGeo(m, at(14, 399.5, 0), 0x2f8a3a, false);
+    sbox(12.7, 15.3, 0, 3.0, 397.1, 401.9, 'trator');
+    const pb = at(14, 404.5, 0);                                                    // plantadeira engatada
+    put(m, pb, BOX, 0x2f6fb0, 0, 0.9, 0, 6.2, 0.2, 0.3);
+    put(m, pb, BOX, 0x777777, 0, 0.8, -1.4, 0.2, 0.2, 2.4);
+    for (let k = -2; k <= 2; k++) { put(m, pb, BOX, 0x2f6fb0, k * 1.25, 1.35, 0.3, 0.5, 0.7, 0.6); put(m, pb, CYL, 0x9a9a9a, k * 1.25, 0.35, 0.4, 0.33, 0.05, 0.33, 0, 0, Math.PI / 2); }
+    sbox(10.8, 17.2, 0, 1.75, 403.3, 405.4, 'plantadeira');
+    pickupGeo(m, at(24, 397.5, 0), 0x3d4b5c);
+    sbox(23, 25, 0, 1.9, 394.9, 400.1, 'caminhonete');
+    m.add(CYL, mat(24, 1.9, 407, 0, 1.0, 4.2, 1.0, 0, 0, Math.PI / 2), 0xb3201c);   // tanque de diesel no cavalete
+    for (const sx of [-1.5, 1.5]) m.add(BOX, mat(24 + sx, 0.45, 407, 0, 0.2, 0.9, 1.6), 0x3a3a3a);
+    sbox(21.9, 26.1, 0, 2.9, 406, 408, 'tanque de diesel');
+    magSources.push({ x: B.x0, y: 1.5, z: zc, bx: B.x1, by: 1.5, bz: zc, rad: 3, r: 4, s: 0.35 });
+
+    /* silo A: meio cheio de grão (soja a 9 m); dá para entrar pela porta de inspeção (oeste, 10 a 13,5 m)
+       ou pela escotilha do telhado */
+    const SA = { x: 45, z: 404, r: 7, H: 18, top: 21.5, hatch: 2.6, grain: 9, door: { a: Math.PI, hw: 1.6, y0: 10, y1: 13.5 } };
+    // por fora chapa clara; por dentro escuro (a luz só entra pela porta e pela escotilha)
+    const wallOut = new THREE.MeshLambertMaterial({ color: 0xc9cdd0 }), wallIn = new THREE.MeshBasicMaterial({ color: 0x3a3d40, side: THREE.BackSide });
+    const both = (g) => { scene.add(new THREE.Mesh(g, wallOut), new THREE.Mesh(g, wallIn)); };
+    const ring = (y0, y1, th0, thl) => { const g = new THREE.CylinderGeometry(SA.r, SA.r, y1 - y0, 48, 1, true, th0, thl); g.translate(SA.x, (y0 + y1) / 2, SA.z); both(g); };
+    const gap = SA.door.hw / SA.r;
+    ring(0, SA.door.y0, 0, Math.PI * 2); ring(SA.door.y0, SA.door.y1, Math.PI * 1.5 + gap, Math.PI * 2 - 2 * gap); ring(SA.door.y1, SA.H, 0, Math.PI * 2);
+    const coneG = new THREE.CylinderGeometry(SA.hatch, SA.r + 0.3, SA.top - SA.H, 48, 1, true); coneG.translate(SA.x, (SA.H + SA.top) / 2, SA.z);
+    scene.add(new THREE.Mesh(coneG, new THREE.MeshLambertMaterial({ color: 0xaeb3b6 })), new THREE.Mesh(coneG, wallIn));
+
+    for (let y = 1.2; y < SA.H; y += 1.2) m.add(new THREE.TorusGeometry(SA.r + 0.09, 0.05, 4, 48), mat(SA.x, y, SA.z, 0, 1, 1, 1, Math.PI / 2), 0x8f9599); // anéis (aparência de chapa)
+    // grão: superfície nivelada (dá para pousar)
+    const grainM = new Merger();
+    grainM.add(new THREE.CircleGeometry(SA.r - 0.1, 40), mat(SA.x, SA.grain, SA.z, 0, 1, 1, 1, -Math.PI / 2), 0xffffff);
+    const grainTex = (() => { // grãos de soja (pontinhos)
+      const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+      g.fillStyle = '#6e5a34'; g.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 1400; i++) { const v = 90 + Math.random() * 60 | 0; g.fillStyle = 'rgb(' + v + ',' + (v * 0.8 | 0) + ',' + (v * 0.45 | 0) + ')'; g.beginPath(); g.arc(Math.random() * 128, Math.random() * 128, 1.3 + Math.random(), 0, 7); g.fill(); }
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 4); return t;
+    })();
+    const grainMat = new THREE.MeshBasicMaterial({ vertexColors: true, map: grainTex });
+    scene.add(grainM.mesh(grainMat));
+    TOD.on(() => { grainMat.color.setHex(TOD.pick(0xffffff, 0xb0a898, 0x2a2a2a)); wallIn.color.setHex(TOD.pick(0x3a3d40, 0x2e3033, 0x111213)); });
+    add({ type: 'tube', x: SA.x, z: SA.z, r0: SA.r, r1: SA.r, y0: 0, y1: SA.H, t: 0.12, holes: [SA.door], label: 'parede do silo' });
+    add({ type: 'tube', x: SA.x, z: SA.z, r0: SA.r + 0.3, r1: SA.hatch, y0: SA.H, y1: SA.top, t: 0.12, label: 'telhado do silo' });
+    add({ type: 'frustum', x: SA.x, z: SA.z, y0: 0, y1: SA.grain, r0: SA.r - 0.12, r1: SA.r - 0.12, flat: true, label: 'grão no silo' });
+    // escotilha aberta, guarda-corpo do telhado, escada e plataforma da porta
+    m.add(BOX, mat(SA.x + SA.hatch + 0.9, SA.top + 0.7, SA.z, 0, 1.6, 0.06, 2.6, 0, -1.1), 0x8f9599);
+    add({ type: 'box', minX: SA.x + SA.hatch + 0.3, maxX: SA.x + SA.hatch + 1.2, minY: SA.top, maxY: SA.top + 1.5, minZ: SA.z - 1.3, maxZ: SA.z + 1.3, label: 'tampa da escotilha' });
+    const lx = SA.x - SA.r - 0.5;
+    for (const dz of [-0.4, 0.4]) { m.add(BOX, mat(lx, SA.door.y0 / 2, SA.z + dz, 0, 0.06, SA.door.y0, 0.06), 0x6c7378); add({ type: 'seg', ax: lx, ay: 0, az: SA.z + dz, bx: lx, by: SA.door.y0, bz: SA.z + dz, r: 0.05, label: 'escada do silo' }); }
+    for (let y = 0.4; y < SA.door.y0; y += 0.4) m.add(BOX, mat(lx, y, SA.z, 0, 0.04, 0.04, 0.8), 0x6c7378);
+    m.add(BOX, mat(SA.x - SA.r - 0.9, SA.door.y0 - 0.08, SA.z, 0, 1.8, 0.12, 3.6), 0x6c7378);
+    sbox(SA.x - SA.r - 1.8, SA.x - SA.r + 0.1, SA.door.y0 - 0.15, SA.door.y0, SA.z - 1.8, SA.z + 1.8, 'plataforma do silo');
+    m.add(BOX, mat(SA.x - SA.r - 1.75, SA.door.y0 + 1.0, SA.z, 0, 0.05, 0.05, 3.6), 0x6c7378);
+    add({ type: 'seg', ax: SA.x - SA.r - 1.75, ay: SA.door.y0 + 1, az: SA.z - 1.8, bx: SA.x - SA.r - 1.75, by: SA.door.y0 + 1, bz: SA.z + 1.8, r: 0.05, label: 'guarda-corpo' });
+    for (const a of [0.6, 2.2, 3.8, 5.4]) { const fx = SA.x + Math.cos(a) * (SA.r + 0.6), fz = SA.z + Math.sin(a) * (SA.r + 0.6); m.add(CYL, mat(fx, 0.7, fz, -a, 0.6, 0.8, 0.6, 0, Math.PI / 2), 0x5b6168); sbox(fx - 0.6, fx + 0.6, 0, 1.4, fz - 0.6, fz + 0.6, 'aerador'); } // aeradores
+    mapItems.circles.push({ x: SA.x, z: SA.z, r: SA.r });
+
+    // silo B (fechado) e elevador de grãos com as bicas
+    const SB = { x: 54, z: 388, r: 4.5, H: 14, top: 16.5 };
+    m.add(new THREE.CylinderGeometry(SB.r, SB.r, SB.H, 40), mat(SB.x, SB.H / 2, SB.z), 0xc9cdd0);
+    m.add(new THREE.ConeGeometry(SB.r + 0.25, SB.top - SB.H, 40), mat(SB.x, (SB.H + SB.top) / 2, SB.z), 0xaeb3b6);
+    add({ type: 'frustum', x: SB.x, z: SB.z, y0: 0, y1: SB.H, r0: SB.r, r1: SB.r, label: 'silo' });
+    add({ type: 'frustum', x: SB.x, z: SB.z, y0: SB.H, y1: SB.top, r0: SB.r + 0.25, r1: 0.25, label: 'telhado do silo' });
+    mapItems.circles.push({ x: SB.x, z: SB.z, r: SB.r });
+    const EL = { x: 36, z: 392, h: 26 };
+    m.add(BOX, mat(EL.x, EL.h / 2, EL.z, 0, 1.2, EL.h, 1.2), 0xd9d4c4);
+    m.add(BOX, mat(EL.x, EL.h + 0.6, EL.z, 0, 2, 1.2, 2), 0x9aa3a8);
+    sbox(EL.x - 1, EL.x + 1, 0, EL.h + 1.2, EL.z - 1, EL.z + 1, 'elevador de grãos');
+    const spout = (bx, by, bz) => {
+      const a = new THREE.Vector3(EL.x, EL.h - 1, EL.z), b = new THREE.Vector3(bx, by, bz), L = a.distanceTo(b);
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+      m.add(new THREE.CylinderGeometry(0.18, 0.18, L, 8), new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1)), 0x8f9599);
+      add({ type: 'seg', ax: a.x, ay: a.y, az: a.z, bx, by, bz, r: 0.2, label: 'bica do elevador' });
+    };
+    const dA = Math.hypot(EL.x - SA.x, EL.z - SA.z), kA = (SA.hatch + 0.3) / dA;
+    spout(SA.x + (EL.x - SA.x) * kA, SA.top + 0.3, SA.z + (EL.z - SA.z) * kA);
+    spout(SB.x, SB.top + 0.2, SB.z);
+    for (const [cx, cz] of [[EL.x + 6, EL.z - 6], [EL.x - 6, EL.z + 6]]) add({ type: 'seg', ax: EL.x, ay: EL.h - 2, az: EL.z, bx: cx, by: 0, bz: cz, r: 0.03, label: 'cabo de aço' }); // estais
+    const cab = new Merger();
+    for (const [cx, cz] of [[EL.x + 6, EL.z - 6], [EL.x - 6, EL.z + 6]]) { const a = new THREE.Vector3(EL.x, EL.h - 2, EL.z), b = new THREE.Vector3(cx, 0, cz), L = a.distanceTo(b); cab.add(new THREE.CylinderGeometry(0.025, 0.025, L, 4), new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()), new THREE.Vector3(1, 1, 1)), 0x333333); }
+    scene.add(cab.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
+    magSources.push({ x: SA.x, y: 9, z: SA.z, rad: SA.r, r: 4, s: 0.5 }, { x: SB.x, y: 7, z: SB.z, rad: SB.r, r: 3, s: 0.4 });
+    scene.add(m.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
   }
   function machineMesh(scene, build) {
     const m = new Merger(); build(m);
@@ -597,6 +721,7 @@
     sbox({ minX: 11.6, maxX: 15.4, minY: 0, maxY: 4.0, minZ: 364.3, maxZ: 373.5, label: 'pulverizador' });
     sbox({ minX: 25.2, maxX: 27.8, minY: 0, maxY: 3.0, minZ: 365.8, maxZ: 370.4, label: 'trator' });
     sbox({ minX: 28.2, maxX: 31.8, minY: 0, maxY: 1.2, minZ: 356.9, maxZ: 359.9, label: 'sacaria' });
+    buildMachineYard(scene, add, mapItems, magSources);
 
     /* ---- áreas cobertas dos animais, cercas e cochos ---- */
     const shelterM = new Merger(), posts = [], railM = new Merger();
