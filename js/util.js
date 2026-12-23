@@ -154,5 +154,63 @@
     return !!Sim.collide(BLK2, { x, y, z }, r);
   }
 
-  window.U = { rng, canvas, texture, glowTexture, mat, Merger, walls, top, TOD, canopy, blocked, quality: QUAL, staticIndex: null };
+  /* Afasta quem está perto demais (bichos e pessoas não entram um no outro). list: objetos com x, z, h (rumo).
+     r = raio do corpo; len = meio comprimento (bichos compridos viram 3 círculos ao longo do corpo).
+     Não empurra ninguém para dentro de parede/cerca. */
+  const OFF = [0, 0, 0];
+  function separate(list, r, len, y) {
+    const n = list.length, reach = 2 * (r + (len || 0)), offs = len ? [-len, 0, len] : [0];
+    for (let i = 0; i < n; i++) {
+      const a = list[i];
+      for (let j = i + 1; j < n; j++) {
+        const b = list[j];
+        const dx0 = b.x - a.x, dz0 = b.z - a.z;
+        if (dx0 > reach || dx0 < -reach || dz0 > reach || dz0 < -reach) continue;
+        let best = 1e9, bx = 0, bz = 0;
+        const fax = Math.sin(a.h || 0), faz = -Math.cos(a.h || 0), fbx = Math.sin(b.h || 0), fbz = -Math.cos(b.h || 0);
+        for (const oa of offs) for (const ob of offs) {
+          const dx = dx0 + fbx * ob - fax * oa, dz = dz0 + fbz * ob - faz * oa, d = dx * dx + dz * dz;
+          if (d < best) { best = d; bx = dx; bz = dz; }
+        }
+        const d = Math.sqrt(best);
+        if (d >= 2 * r) continue;
+        let ux, uz;
+        if (d > 1e-4) { ux = bx / d; uz = bz / d; } else { const t = (i * 7 + j) * 1.3; ux = Math.cos(t); uz = Math.sin(t); }
+        const push = (2 * r - d) * 0.5;
+        moveFree(a, -ux * push, -uz * push, r, y); moveFree(b, ux * push, uz * push, r, y);
+      }
+    }
+  }
+  function moveFree(o, dx, dz, r, y) {
+    const nx = o.x + dx, nz = o.z + dz;
+    if (blocked(nx, nz, y == null ? 0.6 : y, r * 0.8) && !blocked(o.x, o.z, y == null ? 0.6 : y, r * 0.8)) return;
+    o.x = nx; o.z = nz;
+  }
+  // caminho reto livre de (x0,z0) até (x1,z1)? (amostra a cada ~1,2 m)
+  function clearPath(x0, z0, x1, z1, y, r) {
+    const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / 1.2));
+    for (let k = 1; k <= n; k++) { const t = k / n; if (blocked(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, y, r)) return false; }
+    return true;
+  }
+  // destino aleatório livre dentro da área e com caminho livre até ele (senão fica onde está)
+  function freeTarget(area, x, z, R, y, r) {
+    for (let k = 0; k < 12; k++) {
+      const tx = area.x0 + R() * (area.x1 - area.x0), tz = area.z0 + R() * (area.z1 - area.z0);
+      if (!blocked(tx, tz, y, r) && clearPath(x, z, tx, tz, y, r)) return { x: tx, z: tz };
+    }
+    return { x, z };
+  }
+
+  // nasceu dentro de algo (o índice de obstáculos só fica pronto depois de tudo construído)? leva para um ponto livre da área
+  function unstick(o, area, R, y, r) {
+    if (o.unstuck || !window.U.staticIndex) return;
+    o.unstuck = true;
+    if (!blocked(o.x, o.z, y, r)) return;
+    for (let k = 0; k < 40; k++) {
+      const x = area.x0 + R() * (area.x1 - area.x0), z = area.z0 + R() * (area.z1 - area.z0);
+      if (!blocked(x, z, y, r)) { o.x = x; o.z = z; if (o.tx != null) { o.tx = x; o.tz = z; } return; }
+    }
+  }
+
+  window.U = { rng, canvas, texture, glowTexture, mat, Merger, walls, top, TOD, canopy, blocked, separate, unstick, clearPath, freeTarget, quality: QUAL, staticIndex: null };
 })();

@@ -214,8 +214,12 @@
         if (!w.cum) { w.cum = [0]; for (let k = 1; k <= w.pts.length; k++) { const a = w.pts[k - 1], b = w.pts[k % w.pts.length]; w.cum.push(w.cum[k - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); } }
         p.len = w.cum[w.cum.length - 1]; p.s = R() * p.len; p.dir = w.dir || (R() < 0.5 ? 1 : -1); if (w.speed) p.speed = w.speed * (0.92 + R() * 0.16); p.off = (R() - 0.5) * (w.width || 1.6);
       }
-      else if (w.kind === 'circle') { p.s = R() * Math.PI * 2; p.speed *= 0.8; }
-      else { p.x = w.area.x0 + R() * (w.area.x1 - w.area.x0); p.z = w.area.z0 + R() * (w.area.z1 - w.area.z0); p.tx = p.x; p.tz = p.z; }
+      else if (w.kind === 'circle') { p.s = R() * Math.PI * 2; p.speed *= 0.8; p.dir = w.dir; }
+      else {
+        for (let k = 0; k < 20; k++) { p.x = w.area.x0 + R() * (w.area.x1 - w.area.x0); p.z = w.area.z0 + R() * (w.area.z1 - w.area.z0); if (!U.blocked(p.x, p.z, 1, 0.35)) break; }
+        p.tx = p.x; p.tz = p.z;
+      }
+      p.side = 0; p.sideT = 0; p.chk = R() * 0.3;
       if (w.kid) p.speed *= 1.4;
       p.obs = { type: 'frustum', x: 0, z: 0, y0: 0, y1: 1.75 * p.k, r0: 0.3, r1: 0.25, label: w.kid ? 'criança' : 'pessoa' };
       dynamic.push(p.obs);
@@ -319,6 +323,32 @@
     // drone perto e baixo assusta os bichos
     let dr = null;
     const scared = (x, z, r2) => dr && (x - dr.pos.x) * (x - dr.pos.x) + (z - dr.pos.z) * (z - dr.pos.z) < r2;
+    /* Desvio das pessoas: olha 0,8 m à frente; se tiver poste, árvore, banco ou parede no caminho, anda de lado
+       (até 2,4 m). Se não tiver saída (prédio), dá meia-volta ou escolhe outro destino. */
+    const SIDES = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4];
+    function avoid(p, dt) {
+      const w = p.w;
+      if (w.area) U.unstick(p, w.area, R, 1, 0.35);
+      const fx = Math.sin(p.h), fz = -Math.cos(p.h), rx = p.nx == null ? -fz : p.nx, rz = p.nz == null ? fx : p.nz;
+      p.chk -= dt;
+      if (p.chk <= 0 && p.moving) {
+        p.chk = 0.25;
+        const free = (o) => !U.blocked(p.x + fx * 0.8 + rx * o, p.z + fz * 0.8 + rz * o, 1, 0.3) && !U.blocked(p.x + rx * o, p.z + rz * o, 1, 0.3);
+        let pick = null;
+        if (free(p.sideT)) pick = p.sideT;
+        else for (const o of SIDES) if (free(o)) { pick = o; break; }
+        if (pick == null) { // sem saída: volta
+          if (w.kind === 'line' || w.kind === 'loop' || w.kind === 'circle') { p.dir *= -1; p.pause = 0.5 + R(); }
+          else { const t = U.freeTarget(w.area, p.x, p.z, R, 1, 0.3); p.tx = t.x; p.tz = t.z; p.pause = 0.5 + R(); }
+        } else if (w.area && pick !== 0) { // quem anda solto não desvia de lado: escolhe outro destino com caminho livre
+          const t = U.freeTarget(w.area, p.x, p.z, R, 1, 0.3); p.tx = t.x; p.tz = t.z;
+        } else p.sideT = pick;
+      }
+      if (w.area) return; // quem anda solto já desvia escolhendo outro destino
+      p.side += Math.max(-dt * 1.2, Math.min(dt * 1.2, p.sideT - p.side));
+      p.x += rx * p.side; p.z += rz * p.side;
+    }
+
     function update(dt, drone) {
       time += dt;
       dr = drone && drone.rotor > 0.05 && drone.state !== 'off' && drone.state !== 'crashed' && drone.pos.y - (drone.groundY || 0) < 5 ? drone : null;
@@ -356,6 +386,7 @@
           }
           const t = p.s / p.len;
           p.x = w.a[0] + (w.b[0] - w.a[0]) * t; p.z = w.a[1] + (w.b[1] - w.a[1]) * t;
+          p.nx = -(w.b[1] - w.a[1]) / p.len; p.nz = (w.b[0] - w.a[0]) / p.len; // lado do trajeto (fixo, não vira com a pessoa)
           const hh = headingOf((w.b[0] - w.a[0]) * p.dir, (w.b[1] - w.a[1]) * p.dir);
           p.h = angTo(p.h, hh, Math.min(1, dt * 5));
         } else if (w.kind === 'loop') {
@@ -364,19 +395,36 @@
           const a = w.pts[k - 1], b = w.pts[k % w.pts.length], L = w.cum[k] - w.cum[k - 1] || 1, t = (p.s - w.cum[k - 1]) / L;
           const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
           p.x = a[0] + (b[0] - a[0]) * t - uz * p.off; p.z = a[1] + (b[1] - a[1]) * t + ux * p.off;
+          p.nx = -uz; p.nz = ux;
           p.h = angTo(p.h, headingOf(ux * p.dir, uz * p.dir), Math.min(1, dt * 4));
           p.moving = true;
         } else if (w.kind === 'circle') {
-          p.s += w.dir * p.speed / w.r * dt;
+          p.s += p.dir * p.speed / w.r * dt;
           p.x = w.x + Math.cos(p.s) * w.r; p.z = w.z + Math.sin(p.s) * w.r;
-          p.h = headingOf(-Math.sin(p.s) * w.dir, Math.cos(p.s) * w.dir);
+          p.nx = Math.cos(p.s); p.nz = Math.sin(p.s);
+          p.h = headingOf(-Math.sin(p.s) * p.dir, Math.cos(p.s) * p.dir);
           p.moving = true;
         } else {
           const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
           if (p.moving) {
-            if (d < 0.3) { p.pause = 2 + R() * 7; p.tx = w.area.x0 + R() * (w.area.x1 - w.area.x0); p.tz = w.area.z0 + R() * (w.area.z1 - w.area.z0); }
-            else { p.x += dx / d * p.speed * dt; p.z += dz / d * p.speed * dt; p.h = angTo(p.h, headingOf(dx, dz), Math.min(1, dt * 5)); }
+            if (d < 0.3) { p.pause = 2 + R() * 7; const t = U.freeTarget(w.area, p.x, p.z, R, 1, 0.3); p.tx = t.x; p.tz = t.z; }
+            else {
+              const nx = p.x + dx / d * p.speed * dt, nz = p.z + dz / d * p.speed * dt;
+              if (U.blocked(nx, nz, 1, 0.28) && !U.blocked(p.x, p.z, 1, 0.28)) { const t = U.freeTarget(w.area, p.x, p.z, R, 1, 0.3); p.tx = t.x; p.tz = t.z; p.pause = 0.3; }
+              else { p.x = nx; p.z = nz; }
+              p.h = angTo(p.h, headingOf(dx, dz), Math.min(1, dt * 5));
+            }
           }
+        }
+        avoid(p, dt);
+        p.px = p.x; p.pz = p.z;
+      });
+      // não entram um no outro: quem segue trajeto guarda o empurrão como desvio de lado
+      U.separate(people, 0.32, 0, 1);
+      people.forEach((p, i) => {
+        if (p.w.kind === 'line' || p.w.kind === 'loop' || p.w.kind === 'circle') {
+          const rx = p.nx, rz = p.nz;
+          p.side = Math.max(-2.4, Math.min(2.4, p.side + (p.x - p.px) * rx + (p.z - p.pz) * rz));
         }
         if (p.moving) p.phase += p.speed * dt * 5.5;
         const sw = p.moving ? Math.sin(p.phase) * 0.55 : 0;
@@ -392,10 +440,11 @@
 
       // vacas
       cows.forEach((c, i) => {
+        U.unstick(c, { x0: pa.x0 + 3, x1: pa.x1 - 3, z0: pa.z0 + 3, z1: pa.z1 - 3 }, R, 0.9, 0.7);
         c.t -= dt;
         if (scared(c.x, c.z, 64)) { if (c.state !== 'flee') c.fh = headingOf(c.x - dr.pos.x, c.z - dr.pos.z) + (R() - 0.5) * 0.8; c.state = 'flee'; c.t = 2.5 + R() * 2; }
         if (c.t <= 0) {
-          if (c.state === 'graze') { c.state = 'walk'; c.t = 3 + R() * 6; c.tx = pa.x0 + 3 + R() * (pa.x1 - pa.x0 - 6); c.tz = pa.z0 + 3 + R() * (pa.z1 - pa.z0 - 6); }
+          if (c.state === 'graze') { c.state = 'walk'; c.t = 3 + R() * 6; const t = U.freeTarget({ x0: pa.x0 + 3, x1: pa.x1 - 3, z0: pa.z0 + 3, z1: pa.z1 - 3 }, c.x, c.z, R, 0.9, 0.8); c.tx = t.x; c.tz = t.z; }
           else { c.state = 'graze'; c.t = 5 + R() * 12; }
         }
         let walking = false;
@@ -437,6 +486,7 @@
         c.o1.x = c.x + fx; c.o1.z = c.z + fz; c.o2.x = c.x - fx; c.o2.z = c.z - fz;
         Sim.addBounds(c.o1); Sim.addBounds(c.o2);
       });
+      U.separate(cows, 0.5, 0.6, 0.9);
       cBody.instanceMatrix.needsUpdate = cHead.instanceMatrix.needsUpdate = cLeg.instanceMatrix.needsUpdate = cTail.instanceMatrix.needsUpdate = cNeck.instanceMatrix.needsUpdate = true;
 
       // galinhas
@@ -467,6 +517,7 @@
         part(hTail, i, 0, 0.36, 0.15, 0.7);
         part(hLeg, i * 2, -0.04, 0.2, 0, sw); part(hLeg, i * 2 + 1, 0.04, 0.2, 0, -sw);
       });
+      U.separate(hens, 0.14, 0, 0.3);
       hBody.instanceMatrix.needsUpdate = hHead.instanceMatrix.needsUpdate = hBeak.instanceMatrix.needsUpdate = true;
       hComb.instanceMatrix.needsUpdate = hTail.instanceMatrix.needsUpdate = hLeg.instanceMatrix.needsUpdate = true;
 

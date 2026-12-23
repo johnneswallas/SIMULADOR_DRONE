@@ -390,6 +390,7 @@
     function update(dt, drone, time) {
       const near = drone && drone.rotor > 0.05 && drone.state !== 'off' && drone.state !== 'crashed' && drone.pos.y - (drone.groundY || 0) < 5;
       list.forEach((a, i) => {
+        U.unstick(a, area, R, spec.bodyY || 0.6, (spec.body || 0.5) * 0.7);
         a.t -= dt;
         if (near) {
           const dx = a.x - drone.pos.x, dz = a.z - drone.pos.z, d = Math.hypot(dx, dz);
@@ -410,7 +411,8 @@
           if (nz < area.z0 || nz > area.z1) { a.fh = headingOf(Math.sin(a.h), Math.cos(a.h)); a.h = a.fh; nz = a.z; }
           // não atravessa coluna, cocho, parede nem cerca: vira para outro lado e escolhe outro destino
           const fr = spec.body || 0.5, lx = nx + Math.sin(a.h) * fr, lz = nz - Math.cos(a.h) * fr;
-          if (U.blocked(lx, lz, spec.bodyY || 0.6, fr * 0.6) && !U.blocked(a.x, a.z, spec.bodyY || 0.6, fr * 0.4)) {
+          const by = spec.bodyY || 0.6;
+          if ((U.blocked(lx, lz, by, fr * 0.6) || U.blocked(nx, nz, by, fr * 0.55)) && !U.blocked(a.x, a.z, by, fr * 0.5)) {
             nx = a.x; nz = a.z;
             a.fh = a.h + Math.PI * (0.6 + R() * 0.8); a.h = angTo(a.h, a.fh, 0.5);
             if (a.state === 'walk') pick(a);
@@ -435,6 +437,7 @@
           a.obs.forEach((o, k) => { const off = spec.obstacle[k].off * a.k; o.x = a.x + fx * off; o.z = a.z + fz * off; Sim.addBounds(o); });
         }
       });
+      U.separate(list, (spec.body || 0.5) * 0.6, (spec.body || 0.5) * 0.7, spec.bodyY || 0.6);
       parts.forEach((p) => { p.mesh.instanceMatrix.needsUpdate = true; });
     }
     update(0, null, 0);
@@ -815,9 +818,9 @@
     dynamic.push(pm.box);
 
     // caminhão esperando os grãos
-    const truck = new Merger(); grainTruckGeo(truck, at(45, 586, 0));
+    const truck = new Merger(); grainTruckGeo(truck, at(58, 586, 0)); // fora da volta da colheitadeira (ela vira em x = 46 com a plataforma de 9 m)
     scene.add(truck.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
-    add({ type: 'box', minX: 43.6, maxX: 46.4, minY: 0, maxY: 3.2, minZ: 581.5, maxZ: 591, label: 'caminhão' });
+    add({ type: 'box', minX: 56.6, maxX: 59.4, minY: 0, maxY: 3.2, minZ: 581.5, maxZ: 591, label: 'caminhão' });
 
     walkers.push({ kind: 'wander', area: { x0: -50, x1: 50, z0: 328, z1: 350 } });
     walkers.push({ kind: 'wander', area: { x0: -38, x1: 30, z0: 330, z1: 348 } });
