@@ -241,6 +241,21 @@
   input[type=text] { font: inherit; background: #11181e; color: var(--txt); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 180px; }
   .speeds input { width: 64px; font: inherit; background: #11181e; color: var(--txt); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
   #err { position: fixed; left: 8px; right: 8px; bottom: 8px; background: #600; color: #fff; padding: 8px; font: 12px monospace; display: none; white-space: pre-wrap; z-index: 9; }
+
+/* drone FPV: OSD do óculos e chuvisco do vídeo analógico */
+#vnoise { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; image-rendering: pixelated; z-index: 3; }
+#osd { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 4; font: bold 17px/1.25 Consolas, 'Courier New', monospace; color: #fff; text-shadow: 0 0 2px #000, 1px 1px 0 #000, -1px -1px 0 #000; }
+#osd pre { position: absolute; margin: 0; font: inherit; white-space: pre; }
+#osd .tl { left: 4%; top: 6%; } #osd .tr { right: 4%; top: 6%; text-align: right; }
+#osd .bl { left: 4%; bottom: 8%; } #osd .br { right: 4%; bottom: 8%; text-align: right; }
+#osd .cross { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 26px; opacity: .85; }
+#osd .warn { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); font-size: 22px; color: #fff; }
+#osd .warn.blink { animation: osdb 1s steps(2) infinite; } @keyframes osdb { 50% { opacity: 0; } }
+body.craft-fpv #osd { display: block; }
+body.craft-fpv.vfpv #vnoise { display: block; }
+body.craft-fpv #hud .top, body.craft-fpv #hud .dside, body.craft-fpv #navd, body.craft-fpv #camInfo, body.craft-fpv #gimbal, body.craft-fpv #hBattBar { display: none !important; }
+body.craft-fpv.vfpv #view { filter: saturate(.8) contrast(1.08) brightness(1.03); }
+.fpvset { display: none; } body.craft-fpv .fpvset, body.model-fpv .fpvset { display: block; }
 </style>
 </head>
 <body>
@@ -293,6 +308,8 @@
   <div id="crash"><h2>O DRONE CAIU</h2><div id="crashWhy"></div><p>Aperte <b>Recomeçar</b> (botão Select/Back ou tecla Backspace)</p></div>
 </div>
 <div id="flash"></div>
+<canvas id="vnoise" width="320" height="240"></canvas>
+<div id="osd"><pre class="tl"></pre><pre class="tr"></pre><pre class="bl"></pre><pre class="br"></pre><div class="cross">+</div><div class="warn"></div></div>
 
 <div id="menu">
   <div id="padLegend"></div>
@@ -308,6 +325,7 @@
       <button class="big" data-ex="landing"><b>Pouso de precisão</b><span>5 alvos, um deles no telhado de um prédio</span></button>
       <button class="big" data-ex="course"><b>Campo de treinamento</b><span>20 checkpoints: slalom, túnel, janela, cubo, órbita, mergulho</span></button>
       <button class="big" data-ex="timed"><b>Contra o relógio</b><span>Checkpoints pelo mapa todo; cada um dá mais tempo</span></button>
+      <button class="big" id="bFpv"><b>Drone FPV de ataque</b><span>7" em modo acro, com ogiva, sem GPS: voe para a zona de guerra e acerte os pontos fracos</span></button>
       <button class="big" data-ex="film"><b>Filmagem no parque</b><span>4 planos com nota: seguir o corredor, órbita no coreto, jet ski e travelling do barco</span></button>
       <button class="big" data-panel="pPad"><b>Manete</b><span>Testar e configurar os botões e as alavancas</span></button>
       <button class="big" data-panel="pSet"><b>Ajustes</b><span>Vento, colisões, modo das alavancas, sensibilidade</span></button>
@@ -336,7 +354,7 @@
     <h2>Ajustes</h2>
     <h3 class="sec">Drone e comandos</h3>
     <div class="row"><label>Drone<small>Velocidades, inclinação, freada, bateria e vento pelos dados da DJI de cada modelo; muda também o som</small></label>
-      <select id="sModel"><option value="mini">DJI Mini 5 Pro (249 g)</option><option value="air">DJI Air 3S (724 g)</option><option value="mavic">DJI Mavic 4 Pro (1063 g)</option></select></div>
+      <select id="sModel"><option value="mini">DJI Mini 5 Pro (249 g)</option><option value="air">DJI Air 3S (724 g)</option><option value="mavic">DJI Mavic 4 Pro (1063 g)</option><option value="fpv7">FPV 7" de ataque (acro, sem GPS)</option></select></div>
     <div class="row"><label>Aderência<small>Realista: freia e vira como o drone de verdade (sem pneu, só inclinando). Firme: freia e vira mais rápido que o real, para treinar os comandos</small></label>
       <select id="sGrip"><option value="real">Realista</option><option value="firm">Firme</option></select></div>
     <div class="row"><label>Modo das alavancas<small id="smDesc"></small></label>
@@ -354,6 +372,30 @@
     <div class="row"><label>Rajadas<small>Variação da força e da direção do vento</small></label>
       <input type="range" id="sGust" min="0" max="100" step="5"><output id="oGust"></output></div>
     <div class="row"><label>Turbulência perto de prédios</label><input type="checkbox" id="sTurb"></div>
+
+    <div class="fpvset">
+    <h3 class="sec">Drone FPV de 7"</h3>
+    <div class="row"><label>Modo de voo<small>ACRO: a alavanca manda girar, o drone não se nivela sozinho (como os pilotos de verdade voam). ANGLE: nivela sozinho, até 55° (treino)</small></label>
+      <select id="sFpvMode"><option value="acro">ACRO</option><option value="angle">ANGLE (auto-nivelado)</option></select></div>
+    <div class="row"><label>Acelerador<small>Rádio de FPV: o acelerador não volta para o meio (baixo = motores parados). Manete/teclado: o meio da alavanca segura o drone no ar</small></label>
+      <select id="sFpvThr"><option value="center">Meio da alavanca = pairar (manete, teclado)</option><option value="direct">Direto, como no rádio (baixo = 0%)</option></select></div>
+    <div class="row"><label>Taxa máxima (roll/pitch)<small>Giro com a alavanca no fim (taxas "Actual" do Betaflight)</small></label>
+      <input type="range" id="sFpvRate" min="200" max="1200" step="10"><output id="oFpvRate"></output></div>
+    <div class="row"><label>Sensibilidade no centro</label>
+      <input type="range" id="sFpvCenter" min="50" max="400" step="5"><output id="oFpvCenter"></output></div>
+    <div class="row"><label>Expo<small>Mais expo = mais suave no centro da alavanca</small></label>
+      <input type="range" id="sFpvExpo" min="0" max="1" step="0.01"><output id="oFpvExpo"></output></div>
+    <div class="row"><label>Inclinação da câmera<small>Câmera virada para cima: voando rápido o drone inclina para frente e a imagem fica no horizonte</small></label>
+      <input type="range" id="sFpvTilt" min="0" max="60" step="1"><output id="oFpvTilt"></output></div>
+    <div class="row"><label>Campo de visão da câmera</label>
+      <input type="range" id="sFpvFov" min="70" max="130" step="1"><output id="oFpvFov"></output></div>
+    <div class="row"><label>Carga<small>Com ogiva o impacto detona; o peso e o arrasto deixam o drone mais lento e pesado</small></label>
+      <select id="sFpvLoad"><option value="warhead">Ogiva de RPG 1,2 kg</option><option value="light">Carga leve 0,5 kg</option><option value="none">Sem carga (treino)</option></select></div>
+    <div class="row"><label>Bateria</label>
+      <select id="sFpvBatt"><option value="liion">Li-ion 6S2P 8000 mAh (alcance)</option><option value="lipo">LiPo 6S 3300 mAh (força, dura pouco)</option></select></div>
+    <div class="row"><label>Enlace<small>Rádio: vídeo analógico 5,8 GHz com chuvisco, cai atrás de obstáculos e perto de bloqueadores (REB). Fibra óptica: imagem limpa e imune a bloqueio, até 10 km de cabo</small></label>
+      <select id="sFpvLink"><option value="radio">Rádio (analógico 5,8 GHz + ELRS 900 MHz)</option><option value="fiber">Fibra óptica</option></select></div>
+    </div>
 
     <h3 class="sec">Zona de guerra</h3>
     <div class="row"><label>Hostilidade<small>Ligada: depois que o drone cruza a cerca, os soldados e a antiaérea atiram nele (drone derrubado = novo voo). Desligada: dá para entrar e atacar sem revide</small></label><input type="checkbox" id="sHostile"></div>
@@ -527,6 +569,7 @@
 <script src="js/touch.js"></script>
 <script src="js/world.js"></script>
 <script src="js/filming.js"></script>
+<script src="js/fpv.js"></script>
 <script src="js/exercises.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/pilotfig.js"></script>

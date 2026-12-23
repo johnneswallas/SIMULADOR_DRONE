@@ -12,7 +12,8 @@
     model: 'mini', speedsBy: {}, hud: 'full', gpsReal: 'real', linkReal: 'real',
     sound: 'real', volume: 70, beeps: true, batt: 'off', battMin: 0, battLow: 30, battRth: true,
     magReal: 'real', range: 1500, vidLag: 'real', maxDist: 0,
-    grip: 'real', avoid: 'brake', hostile: true, hands: true, menuOk: 0, menuBack: 1, padGlyphs: 'ps', spot: null,
+    grip: 'real', avoid: 'brake', hostile: true,
+    fpvMode: 'acro', fpvThr: 'center', fpvRate: 520, fpvCenter: 140, fpvExpo: 0.45, fpvTilt: 30, fpvFov: 100, fpvLoad: 'warhead', fpvBatt: 'liion', fpvLink: 'radio', hands: true, menuOk: 0, menuBack: 1, padGlyphs: 'ps', spot: null,
     show: { state: true, mode: true, gps: true, sig: true, batt: true, obs: true, wind: true, radar: true, alt: true, dist: true, hs: true, vs: true, gimbal: true, cam: true, btns: true },
   };
   const stored = Store.get('settings', {});
@@ -113,6 +114,8 @@
   let chosenSpot = null;
   const vis = makeDrone();
   scene.add(vis.group);
+  const fvis = Fpv.buildVisual();
+  scene.add(fvis.group);
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2;
   scene.add(shadow);
@@ -146,7 +149,12 @@
     env.battery = settings.batt === 'on' ? { capS: battMinutes() * 60, low: settings.battLow, smartRth: settings.battRth } : null;
     env.maxDist = settings.maxDist;
     env.grip = settings.grip;
+    Fpv.configure(settings);
+    document.body.classList.toggle('craft-fpv', isFpv());
+    document.body.classList.toggle('model-fpv', isFpv());
   }
+  function startHint() { return isFpv() ? 'FPV: aperte Decolar (T / botão A) para ARMAR; ACRO sem estabilização. Botão de modo (M) troca para ANGLE' : 'Ligue os motores (CSC) ou segure Decolar'; }
+  function isFpv() { return !!(Sim.MODELS[settings.model] && Sim.MODELS[settings.model].fpv); }
   function battMinutes() { return settings.battMin > 0 ? settings.battMin : Sim.MODELS[settings.model].flightMin; }
   applySettings();
 
@@ -179,6 +187,8 @@
     let home = Exercises.startPos() || world.home, pil = null;
     if (Exercises.type() === 'free' && chosenSpot) { home = chosenSpot; pil = chosenSpot.pilot; }
     Sim.resetDrone(drone, home);
+    applySettings();
+    if (isFpv()) Fpv.reset(drone);
     world.pilot = pil ? { x: pil.x, y: pil.y, z: pil.z } : { x: home.x - Math.sin(home.heading) * 7, y: (home.y || 0) + 1.7, z: home.z + Math.cos(home.heading) * 7 };
     homePad.visible = Math.hypot(home.x - world.home.x, home.z - world.home.z) > 2.5 || Math.abs((home.y || 0) - world.home.y) > 0.5;
     homePad.position.set(home.x, (home.y || 0) + 0.02, home.z);
@@ -198,7 +208,7 @@
     started = true;
     closeMenu();
     Sound.init(); Sound.powerOn(settings);
-    HUD.toast(Exercises.name() + ' — ligue os motores (CSC) ou segure Decolar', 4);
+    HUD.toast(Exercises.name() + ' — ' + startHint(), 4);
     if (Touch.state.visible) { // tela cheia e deitado no celular
       try { const el = document.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen).call(el); } catch (e) { /* ignora */ }
       try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* ignora */ }
@@ -240,6 +250,8 @@
   const UP = new THREE.Vector3(0, 1, 0), TV = new THREE.Vector3(), qT = new THREE.Quaternion(), qY = new THREE.Quaternion(), qC = new THREE.Quaternion(), EU = new THREE.Euler();
   let propAng = 0, blink = 0;
   function updateVisuals(dt) {
+    if (isFpv()) { updateFpvVisual(dt); return; }
+    fvis.group.visible = false;
     const g = vis.group;
     g.position.set(drone.pos.x, drone.pos.y + 0.035, drone.pos.z);
     qT.setFromUnitVectors(UP, TV.set(drone.up.x, drone.up.y, drone.up.z).normalize());
@@ -266,8 +278,53 @@
     world.windsock.update(Sim.windAt(env.wind, { x: 4, y: 4, z: 3 }, 1));
   }
 
+  function updateFpvVisual(dt) {
+    vis.group.visible = false;
+    const g = fvis.group;
+    g.visible = view !== 'fpv' && !drone.boom;
+    g.position.set(drone.pos.x, drone.pos.y + 0.05, drone.pos.z);
+    if (drone.q) g.quaternion.copy(drone.q);
+    propAng += drone.rotor * 160 * dt;
+    fvis.props.forEach((p, i) => { p.rotation.y = (i % 2 ? 1 : -1) * propAng; });
+    fvis.discs.forEach((d) => { d.material.opacity = drone.rotor > 0 ? 0.25 : 0; });
+    fvis.warhead.visible = settings.fpvLoad !== 'none';
+    const agl = Math.max(0, drone.pos.y - drone.groundY);
+    shadow.position.set(drone.pos.x, drone.groundY + 0.03, drone.pos.z);
+    shadow.visible = view !== 'fpv' && !drone.boom;
+    shadow.material.opacity = 0.4 * Math.max(0.1, 1 - agl / 25);
+    world.windsock.update(Sim.windAt(env.wind, { x: 4, y: 4, z: 3 }, 1));
+  }
+  // chuvisco do vídeo analógico: linhas e neve conforme a qualidade do sinal
+  const vnoise = $('vnoise'), vctx = vnoise.getContext('2d'), vimg = vctx.createImageData(320, 240);
+  function drawNoise(q, crashed) {
+    const n = crashed ? 1 : Math.max(0, 1 - q);
+    const D = vimg.data;
+    if (n < 0.03) { vctx.clearRect(0, 0, 320, 240); return; }
+    const snow = Math.max(0, (n - 0.55) / 0.45), lines = Math.min(1, n * 1.6);
+    for (let y = 0; y < 240; y++) {
+      const band = Math.random() < lines * 0.12, roll = band ? 0.35 + Math.random() * 0.5 : 0;
+      for (let x = 0; x < 320; x++) {
+        const i = (y * 320 + x) * 4, v = Math.random() * 255;
+        const a = Math.max(snow, roll * Math.random()) * 255;
+        D[i] = D[i + 1] = D[i + 2] = v; D[i + 3] = a;
+      }
+    }
+    vctx.putImageData(vimg, 0, 0);
+  }
+  const OSD = { tl: document.querySelector('#osd .tl'), tr: document.querySelector('#osd .tr'), bl: document.querySelector('#osd .bl'), br: document.querySelector('#osd .br'), warn: document.querySelector('#osd .warn') };
+  let osdT = 0;
+  function updateOsd(dt) {
+    osdT -= dt; if (osdT > 0) return; osdT = 0.1;
+    const hx = drone.home.x - drone.pos.x, hz = drone.home.z - drone.pos.z;
+    const o = Fpv.osd(drone, Math.hypot(hx, hz), Math.atan2(hx, -hz));
+    OSD.tl.textContent = o.tl; OSD.tr.textContent = o.tr; OSD.bl.textContent = o.bl; OSD.br.textContent = o.br;
+    OSD.warn.textContent = drone.state === 'crashed' ? '' : o.warn; OSD.warn.classList.toggle('blink', !!o.warn && o.warn !== 'DESARMADO');
+    OSD.tr.style.color = o.low ? '#ff4040' : '';
+  }
+
   /* ---------------- câmeras ---------------- */
   const camTarget = new THREE.Vector3();
+  const qTilt = new THREE.Quaternion(), XAX = new THREE.Vector3(1, 0, 0);
   const FOV = { fpv: 55, pilot: 50, chase: 60 };
   function snapCamera() { placeCamera(1, true); }
   let camOverride = null; // testes: câmera livre { p: [x,y,z], t: [x,y,z] }
@@ -278,7 +335,15 @@
       camera.position.set(camOverride.p[0], camOverride.p[1], camOverride.p[2]); camera.lookAt(camOverride.t[0], camOverride.t[1], camOverride.t[2]); camera.updateMatrixWorld(); return;
     }
     const near = view === 'fpv' ? 0.03 : 0.1;
-    if (camera.fov !== FOV[view] || camera.near !== near) { camera.fov = FOV[view]; camera.near = near; camera.updateProjectionMatrix(); }
+    const fov = view === 'fpv' && isFpv() ? settings.fpvFov : FOV[view];
+    if (camera.fov !== fov || camera.near !== near) { camera.fov = fov; camera.near = near; camera.updateProjectionMatrix(); }
+    if (view === 'fpv' && isFpv() && drone.q) { // câmera presa no corpo, inclinada para cima
+      TV.set(0, 0.03, -0.09).applyQuaternion(drone.q);
+      camera.position.set(p.x + TV.x, p.y + 0.05 + TV.y, p.z + TV.z);
+      camera.quaternion.copy(drone.q).multiply(qTilt.setFromAxisAngle(XAX, settings.fpvTilt * DEG));
+      camera.updateMatrixWorld();
+      return;
+    }
     if (view === 'fpv') {
       const lag = !snap ? nav.st.latency * 1000 : 0;
       const P = lag > 0 && poses.length ? delayedPose(frameNow - lag) : { x: p.x, y: p.y, z: p.z, h: drone.heading, g: gimbal };
@@ -327,7 +392,10 @@
     const b = inp.btn;
     let hold = null;
     if (b.view.edge) { view = VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]; snapCamera(); }
-    if (b.mode.edge) {
+    if (b.mode.edge && isFpv()) {
+      settings.fpvMode = settings.fpvMode === 'acro' ? 'angle' : 'acro'; saveSettings(); applySettings(); $('sFpvMode').value = settings.fpvMode;
+      HUD.toast(settings.fpvMode === 'acro' ? 'ACRO: sem estabilização' : 'ANGLE: nivela sozinho');
+    } else if (b.mode.edge) {
       const i = Sim.MODE_ORDER.indexOf(drone.mode);
       drone.mode = Sim.MODE_ORDER[(i + 1) % Sim.MODE_ORDER.length];
       Store.set('mode', drone.mode);
@@ -355,6 +423,14 @@
     if (inp.cscEdge) pending.csc = true;
     if (b.photo.edge) photoReq = true;
 
+    if (isFpv()) { // FPV: um toque arma/desarma; não tem GPS (sem voltar para casa nem frear)
+      if (inp.btn.takeoff.edge) pending.takeoff = true;
+      if (inp.btn.rth.edge || b.stop.edge) HUD.toast('FPV não tem GPS: sem voltar para casa e sem freio automático', 2);
+      pending.stop = false;
+      if ((drone.state === 'crashed' || drone.state === 'off') && b.reset.edge) { resetFlight(); fired.reset = true; }
+      else { const rs = holdAction(inp, 'reset', 1); if (rs.fire) resetFlight(); else if (rs.p > 0) hold = { text: 'Segure para recomeçar', p: rs.p }; }
+      return hold;
+    }
     const ground = drone.state === 'off' || drone.state === 'idle';
     const tk = holdAction(inp, 'takeoff', 1);
     if (tk.fire) pending.takeoff = true;
@@ -373,7 +449,12 @@
 
   function flushEvents() {
     for (const e of drone.events) {
-      if (e.type === 'crash') { crashWhy = e.msg; Sound.crash(settings); Profiles.add('crashes', 1); }
+      if (e.type === 'crash') {
+        crashWhy = e.msg;
+        const boom = /^DETONOU/.test(e.msg || '');
+        $('crash').querySelector('h2').textContent = boom ? (/DESTRU|atingido/.test(e.msg) ? 'ALVO ATINGIDO' : 'DETONOU') : 'O DRONE CAIU';
+        if (!boom) { Sound.crash(settings); Profiles.add('crashes', 1); }
+      }
       else if (e.msg && e.type !== 'landed') HUD.toast(e.msg, e.type === 'collision' ? 1.5 : 2.5);
       const r = Exercises.onEvent(e, drone);
       if (r) HUD.toast(r.msg, r.big ? 6 : 3);
@@ -475,12 +556,12 @@
       // no contra o relógio o sinal não cai (o desafio é a velocidade)
       NavEnv.update(nav, drone, { dt, tod: settings.tod, pilot: world.pilot, gps: settings.gpsReal, mag: settings.magReal,
         link: Exercises.type() === 'timed' ? 'perfect' : settings.linkReal, range: settings.range, lag: settings.vidLag });
-      env.nav = nav.st;
+      env.nav = nav.st; env.pilot = world.pilot; env.navCtx = nav; env.war = world.war;
       acc += dt;
       while (acc >= STEP) {
         const prev = { x: drone.pos.x, y: drone.pos.y, z: drone.pos.z };
         Sim.windStep(env.wind, STEP);
-        Sim.step(drone, STEP, {
+        (isFpv() ? Fpv.step : Sim.step)(drone, STEP, {
           thr: inp.ctl.thr, yaw: inp.ctl.yaw, pitch: inp.ctl.pitch, roll: inp.ctl.roll,
           csc: pending.csc, takeoff: pending.takeoff, rth: pending.rth, stop: pending.stop, linkLost: nav.st.lost,
         }, env);
@@ -531,12 +612,17 @@
     moon.position.set(camera.position.x - 900 * SK, camera.position.y + 1100 * SK, camera.position.z - 1300 * SK);
     // sinal fraco: a imagem da câmera do drone trava; sem sinal fica parada
     let gap = 0;
-    if (view === 'fpv' && settings.linkReal === 'real' && Exercises.type() !== 'timed' && started && drone.state !== 'off') {
+    if (!isFpv() && view === 'fpv' && settings.linkReal === 'real' && Exercises.type() !== 'timed' && started && drone.state !== 'off') {
       if (nav.st.lost) gap = Infinity;
       else if (nav.st.bars <= 1) gap = 180 + Math.random() * 300;
       else if (nav.st.bars === 2) gap = 90;
     }
     if (now - lastRender >= gap) { renderer.render(scene, camera); lastRender = now; }
+    document.body.classList.toggle('vfpv', view === 'fpv');
+    if (isFpv()) {
+      updateOsd(dt);
+      if (view === 'fpv') drawNoise(settings.fpvLink === 'fiber' ? (drone.vq == null ? 1 : drone.vq) : Math.min(drone.vq == null ? 1 : drone.vq, 1), drone.state === 'crashed' && !!drone.boom);
+    }
     if (photoReq) { photoReq = false; if (!paused) takePhoto(); }
 
     // vento mostrado (suavizado)
@@ -554,7 +640,7 @@
     // som do drone e bipes
     const airNow = drone.state === 'flying' || drone.state === 'takeoff' || drone.state === 'landing' || drone.state === 'rth';
     let alarm = null;
-    if (airNow && !paused) {
+    if (airNow && !paused && !isFpv()) {
       if (env.battery && drone.batt <= 10) alarm = 'crit';
       else if (nav.st.lost) alarm = 'lost';
       else if (drone.state === 'rth' || drone.smartCount > 0) alarm = 'rth';
@@ -622,7 +708,7 @@
     chosenSpot = r;
     settings.spot = { x: r.x, z: r.z }; saveSettings();
     startExercise('free');
-    HUD.toast((r.name ? r.name + ': ' : '') + (r.roof ? 'decolando da laje. ' : '') + 'Ligue os motores (CSC) ou segure Decolar', 4);
+    HUD.toast((r.name ? r.name + ': ' : '') + (r.roof ? 'decolando da laje. ' : '') + startHint(), 4);
   }
   function openMenu() {
     paused = true;
@@ -640,6 +726,12 @@
   document.querySelectorAll('[data-panel]').forEach((b) => b.addEventListener('click', () => showPanel(b.dataset.panel)));
   document.querySelectorAll('[data-ex]').forEach((b) => b.addEventListener('click', () => startExercise(b.dataset.ex)));
   $('bFree').addEventListener('click', () => showPanel('pSpot'));
+  $('bFpv').addEventListener('click', () => {
+    settings.model = 'fpv7';
+    if (!settings.spot) { const g = world.spots.find((s) => s.id === 'guerra'); if (g) settings.spot = { x: g.x, z: g.z }; }
+    saveSettings(); applySettings(); $('sModel').value = 'fpv7'; buildSpeedTable(); refreshAll();
+    showPanel('pSpot');
+  });
   $('bSpotGo').addEventListener('click', goSpot);
   Spots.init(world, $('spotMap'), $('spotInfo'), $('spotPresets'));
   // lugar salvo do último voo livre
@@ -703,6 +795,11 @@
     rthAlt: { unit: 'm', min: 2, real: () => 500, why: () => 'no DJI Fly a altura de volta vai até 500 m' },
     maxAlt: { unit: 'm', min: 2, real: () => 500, why: () => 'no DJI Fly o limite de altura vai até 500 m' },
     maxDist: { unit: 'm', min: 0, real: () => 8000, why: () => 'no DJI Fly o limite de distância vai até 8000 m' },
+    fpvRate: { unit: '°/s', min: 50, real: () => 1000, why: () => 'num 7" pesado com ogiva quase ninguém passa de 1000°/s (o Betaflight vai até 1998)' },
+    fpvCenter: { unit: '°/s', min: 10, real: () => 400 },
+    fpvExpo: { unit: '', min: 0, hard: 1, dec: 2 },
+    fpvTilt: { unit: '°', min: 0, real: () => 60, why: () => 'câmeras de FPV vão até uns 60° de inclinação' },
+    fpvFov: { unit: '°', min: 40, real: () => 150, why: () => 'lentes de FPV chegam a ~150° (na diagonal)' },
   };
   const same = (a, b) => (typeof a === 'number' || typeof b === 'number' ? Math.abs(+a - +b) < 1e-9 : a === b);
   const fmtN = (v, dec) => (dec ? (+v).toFixed(dec) : String(Math.round(+v * 100) / 100)).replace('.', ',');
@@ -767,6 +864,10 @@
   bind('sGust', 'gust', (v) => v + '%', parseFloat);
   bind('sTurb', 'turb');
   bind('sHostile', 'hostile');
+  bind('sFpvMode', 'fpvMode'); bind('sFpvThr', 'fpvThr');
+  bind('sFpvRate', 'fpvRate', null, parseFloat); bind('sFpvCenter', 'fpvCenter', null, parseFloat); bind('sFpvExpo', 'fpvExpo', null, parseFloat);
+  bind('sFpvTilt', 'fpvTilt', null, parseFloat); bind('sFpvFov', 'fpvFov', null, parseFloat);
+  bind('sFpvLoad', 'fpvLoad'); bind('sFpvBatt', 'fpvBatt'); bind('sFpvLink', 'fpvLink');
   bind('sColl', 'collisions', null, (v) => v);
   bind('sAvoid', 'avoid', null, (v) => v);
   bind('sGrip', 'grip', null, (v) => v);

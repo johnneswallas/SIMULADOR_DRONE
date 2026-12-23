@@ -33,6 +33,7 @@ Os programas prontos (`SimuladorDrone.exe` e `SimuladorDrone.apk`) estão nas **
   - `js/farm.js`: a fazenda.
   - `js/park.js`: o parque de filmagem a oeste do campo de treino.
   - `js/war.js`: a zona de guerra (trincheiras, bunkers, veículos, soldados, tiros).
+  - `js/fpv.js`: o drone FPV de ataque (física acro, bateria, enlace, OSD, modelo 3D).
 - `js/life.js`: carros, caminhões, pessoas, vacas, galinhas e trator.
 - `js/exercises.js`: exercícios, incluindo o Campo de treinamento e o Contra o relógio. No Contra o relógio o sinal não cai.
 - `js/input.js`: manete, teclado e ações. `window.__np` é a manete repassada pelo app Android.
@@ -177,6 +178,30 @@ Etapa 3, zona de guerra (`js/war.js`). A zona fica a leste da indústria: 430 ×
   - Teste medido: pairado a 20 m cai em 4–19 s; a 60 m em 12–22 s; a 120–200 m só a antiaérea alcança (10–80 s, às vezes sobrevive). Uma passagem rápida a 30 m sobrevive cerca de metade das vezes.
 - **`War.impact()`** é a interface para o FPV da etapa 4. O tanque só é destruído no motor, no anel da torre ou pela escotilha. Lagarta imobiliza; frente e lateral não fazem efeito; a grade segura o golpe por cima. Não há efeito de explosão, só a mensagem. O drone DJI não destrói nada.
 - Lugares de decolagem fora da cerca, a oeste e ao sul.
+
+Etapa 4, drone FPV de ataque (`js/fpv.js`). É o 7" usado em massa na guerra da Ucrânia. Escolha "FPV 7\"" no modelo ou o cartão "Drone FPV de ataque" no menu.
+- **Física própria**:
+  - corpo rígido em 3D (quaternion);
+  - modo ACRO com taxas "Actual" do Betaflight (centro, máximo, expo); ANGLE opcional para treino;
+  - empuxo de 4 × 1,9 kgf que cai com a tensão da bateria e com a velocidade do ar pela hélice;
+  - arrasto do corpo e da ogiva.
+- **Bateria 6S**: Li-ion 8000 mAh ou LiPo 3300 mAh, com queda de tensão (sag), limite de corrente e mAh gastos.
+- **Enlace**:
+  - vídeo analógico 5,8 GHz com chuvisco pela distância e por obstáculos;
+  - bloqueadores (REB) na zona de guerra, quando a hostilidade está ligada;
+  - controle ELRS: 1 s sem sinal = failsafe e queda;
+  - opção de fibra óptica (imune, 10 km).
+- **Ogiva**: o impacto acima de 3 m/s detona e o `War.impact()` diz o que foi destruído. Os soldados atiram no FPV também.
+- **Tela**: OSD de óculos (tensão, corrente, mAh, LQ, tempo, velocidade, seta para casa) e câmera inclinada 30° com FOV de 100°. Sem GPS: não volta para casa nem freia.
+- **Teste** `node testes/fpv.js`:
+
+  | Medida | Resultado |
+  |---|---|
+  | Massa com ogiva | 2,83 kg |
+  | Pairar | 62% do acelerador, ~27 A, ~14 min |
+  | Velocidade máxima | ~110 km/h com ogiva, ~120 km/h sem |
+  | Flip | 360° em 0,73 s |
+  | Ataque | detona no motor do tanque |
 
 ## Notas técnicas
 

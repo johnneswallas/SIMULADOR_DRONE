@@ -27,6 +27,9 @@
       modes: { cine: [5, 3, 3, 30], normal: [15, 6, 6, 75], sport: [21, 10, 10, 150] } },
     mavic: { name: 'DJI Mavic 4 Pro (1063 g)', short: 'Mavic 4 Pro', K2: 0.00823, K1: 0.03, agil: 1.25, flightMin: 51, rangeKm: 30, hz: 165, tiltS: 35, brkS: 10.5, rthV: 15,
       modes: { cine: [5, 6, 6, 30], normal: [18, 6, 6, 80], sport: [25, 10, 10, 150] } },
+    // FPV de ataque: a física dele é a do fpv.js (acro); estes números só servem às partes comuns da tela
+    fpv7:  { name: 'FPV 7" de ataque (~2,8 kg com ogiva)', short: 'FPV 7"', fpv: true, K2: 0.006, K1: 0.03, agil: 1, flightMin: 14, rangeKm: 4, hz: 300, tiltS: 45, brkS: 8, rthV: 20,
+      modes: { cine: [5, 3, 3, 30], normal: [15, 6, 6, 75], sport: [30, 10, 10, 150] } },
   };
   const MODE_ORDER = ['cine', 'normal', 'sport'];
   const MODES = {}, MODE_DEFAULTS = {};

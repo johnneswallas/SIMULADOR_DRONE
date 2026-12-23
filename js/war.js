@@ -389,6 +389,20 @@
       { id: 'guerra2', name: 'Zona de guerra (fora da cerca, sul)', x: 600, z: -190, heading: 0 },
     ];
     const combat = makeCombat(scene, { soldiers, aas, vehicles, army });
+    // bloqueadores de sinal (REB): no bunker de comando, num mastro e nos tanques com grade. Só com hostilidade.
+    const jammers = [{ x: HOLE.x0 + (cbI + 10) * C, z: CB.z, r: 250, rc: 130 }, { x: 600, z: -470, r: 230, rc: 110 }];
+    vehicles.filter((v) => v.cage).forEach((v) => jammers.push({ v, r: 160, rc: 70 }));
+    function jam(p) {
+      if (War.hostile === false) return { v: 0, c: 0 };
+      let jv = 0, jc = 0;
+      for (const j of jammers) {
+        if (j.v && j.v.dead) continue;
+        const x = j.v ? j.v.x : j.x, z = j.v ? j.v.z : j.z, d = Math.hypot(p.x - x, p.z - z, p.y);
+        // cresce rápido perto do bloqueador: longe só uns riscos, perto a imagem some
+        jv = Math.max(jv, Math.pow(Math.max(0, 1 - d / j.r), 1.5) * 1.6); jc = Math.max(jc, Math.pow(Math.max(0, 1 - d / j.rc), 1.5) * 1.5);
+      }
+      return { v: Math.min(1, jv), c: Math.min(1, jc) };
+    }
     let tAcc = 0;
     function update(dt, drone) {
       tAcc += dt;
@@ -422,7 +436,7 @@
       }
       return near;
     }
-    return { dynamic, update, extraDynamic, spots, area: AREA, hole: HOLE, combat, vehicles, soldiers, aas, rooms, city, nPit, nWall, impact: (p, v, k) => combat.impact(p, v, k) };
+    return { jam, jammers, dynamic, update, extraDynamic, spots, area: AREA, hole: HOLE, combat, vehicles, soldiers, aas, rooms, city, nPit, nWall, impact: (p, v, k) => combat.impact(p, v, k) };
   }
 
   /* ================= cerca ================= */
