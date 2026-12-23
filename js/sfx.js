@@ -250,5 +250,5 @@
     }, 0.25);
   }
 
-  window.Sfx = { source, remove, update, rifle, cannon, crack, clang, bark, chirp, KINDS, get count() { return sources.length; } };
+  window.Sfx = { source, remove, update, listener: () => lastL, rifle, cannon, crack, clang, bark, chirp, KINDS, get count() { return sources.length; } };
 })();

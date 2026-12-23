@@ -240,7 +240,7 @@
     for (let i = 0; i < obstacles.length; i++) {
       const o = obstacles[i];
       if (o.bx0 !== undefined && (p.x < o.bx0 - rad || p.x > o.bx1 + rad || p.z < o.bz0 - rad || p.z > o.bz1 + rad || p.y > o.by1 + rad)) continue;
-      if (o.type === 'floor') continue; // calçadas: só chão
+      if (o.type === 'floor' || o.type === 'water') continue; // calçadas: só chão; água: tratada no contato com o chão
       if (o.type === 'box' && p.y > o.maxY && p.x >= o.minX && p.x <= o.maxX && p.z >= o.minZ && p.z <= o.maxZ) continue; // em cima do telhado = chão
       if (o.type === 'roof' && p.x >= o.x0 && p.x <= o.x1 && p.z >= o.z0 && p.z <= o.z1 && p.y > roofH(o, p.z)) continue; // em cima do telhado = chão
       if (o.flat && p.y > o.y1 && len2(p.x - o.x, p.z - o.z) <= o.r1) continue; // topo redondo plano = chão
@@ -309,6 +309,7 @@
       case 'ring': { const r = o.R + o.tube; o.bx0 = o.x - r; o.bx1 = o.x + r; o.bz0 = o.z - r; o.bz1 = o.z + r; o.by1 = o.y + r; break; }
       case 'roof': o.bx0 = o.x0; o.bx1 = o.x1; o.bz0 = o.z0; o.bz1 = o.z1; o.by1 = o.y1; break;
       case 'floor': o.bx0 = o.minX; o.bx1 = o.maxX; o.bz0 = o.minZ; o.bz1 = o.maxZ; o.by1 = o.y; break;
+      case 'water': { o.bx0 = 1e9; o.bx1 = -1e9; o.bz0 = 1e9; o.bz1 = -1e9; for (const [x, z] of o.pts) { o.bx0 = Math.min(o.bx0, x); o.bx1 = Math.max(o.bx1, x); o.bz0 = Math.min(o.bz0, z); o.bz1 = Math.max(o.bz1, z); } o.by1 = o.y || 0; break; }
     }
     return o;
   }
@@ -324,6 +325,23 @@
       else if (o.flat && y >= o.y1 - 0.3 && o.y1 > g && len2(x - o.x, z - o.z) <= o.r1) g = o.y1;
     }
     return g;
+  }
+  // dentro do polígono (água: lago, rio)
+  function inPoly(pts, x, z) {
+    let ins = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const a = pts[i], b = pts[j];
+      if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) ins = !ins;
+    }
+    return ins;
+  }
+  function waterAt(obstacles, x, z) {
+    for (let i = 0; i < obstacles.length; i++) {
+      const o = obstacles[i];
+      if (o.type !== 'water' || x < o.bx0 || x > o.bx1 || z < o.bz0 || z > o.bz1) continue;
+      if (inPoly(o.pts, x, z)) return o;
+    }
+    return null;
   }
   // turbulência mecânica perto de prédios e da torre
   function turbulenceAt(obstacles, p) {
@@ -721,6 +739,14 @@
 
   function groundContact(d, dt, obstacles, env, vyBefore, input) {
     d.groundY = groundY(obstacles, d.pos.x, d.pos.z, d.pos.y);
+    d.overWater = d.groundY < 0.1 && !!waterAt(obstacles, d.pos.x, d.pos.z);
+    if (d.pos.y <= d.groundY && d.overWater && env.collisions !== 'off') {
+      // água: o drone não boia nem pousa nela
+      if (env.collisions === 'crash') { d.pos.y = d.groundY; crash(d, 'Caiu na água'); d.vel.x *= 0.3; d.vel.z *= 0.3; d.vel.y = 0; return; }
+      d.pos.y = d.groundY + 0.02; if (d.vel.y < 0) d.vel.y = -d.vel.y * 0.3;
+      if (d.t.touch <= 0) { emit(d, 'collision', 'Encostou na água'); d.t.touch = 0.8; }
+      d.onGround = false; return;
+    }
     if (d.pos.y <= d.groundY) {
       const impact = -Math.min(vyBefore, d.vel.y);
       const hsp = len2(d.vel.x, d.vel.z);
@@ -837,7 +863,7 @@
     clamp, angDiff,
     createWind, windStep, windAt, windBase,
     createDrone, resetDrone, step, tiltAngle,
-    collide, addBounds, groundY, turbulenceAt, makeIndex, indexAdd, query, localObstacles,
+    collide, addBounds, groundY, turbulenceAt, inPoly, waterAt, makeIndex, indexAdd, query, localObstacles,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Sim;
   else root.Sim = Sim;

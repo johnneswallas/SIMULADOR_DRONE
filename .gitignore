@@ -5,3 +5,4 @@ empacotar/desktop/app/
 empacotar/desktop/icon.png
 empacotar/android/build/
 *.log
+node_modules/

@@ -21,6 +21,7 @@
     if (x < LIMIT.x0 || x > LIMIT.x1 || z < LIMIT.z0 || z > LIMIT.z1) return { ok: false, why: 'Fora da área do mapa' };
     const obs = world.obstacles;
     const y = Sim.groundY(obs, x, z, 600);
+    if (y < 0.1 && Sim.waterAt(obs, x, z)) return { ok: false, y, why: 'Na água: o drone afundaria' };
     if (slopedRoofAt(obs, x, z, y)) return { ok: false, y, why: 'Telhado inclinado: não dá para decolar' };
     // espaço reto em volta (beira de laje, muro)
     for (const [ox, oz] of [[1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
@@ -122,6 +123,8 @@
     const X = (x) => W / 2 + (x - view.x) * s, Y = (z) => H / 2 + (z - view.z) * s;
     g.fillStyle = '#5d7d46'; g.fillRect(0, 0, W, H);
     for (const a of mi.areas) { g.fillStyle = a.color; g.fillRect(X(a.minX), Y(a.minZ), (a.maxX - a.minX) * s, (a.maxZ - a.minZ) * s); }
+    for (const pg of mi.polys || []) { g.fillStyle = pg.color; g.beginPath(); pg.pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z)))); g.closePath(); g.fill(); }
+    for (const ln of mi.lines || []) { g.strokeStyle = ln.color; g.lineWidth = Math.max(1.2, ln.w * s); g.beginPath(); ln.pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z)))); if (ln.closed) g.closePath(); g.stroke(); }
     for (const r of mi.roads) { g.fillStyle = r.dirt ? '#a3845a' : '#8d8f91'; g.fillRect(X(r.minX), Y(r.minZ), Math.max(1.5, (r.maxX - r.minX) * s), Math.max(1.5, (r.maxZ - r.minZ) * s)); }
     g.strokeStyle = 'rgba(225,195,140,.9)'; g.lineWidth = 1.5;
     for (const f of mi.fences) g.strokeRect(X(f.x0), Y(f.z0), (f.x1 - f.x0) * s, (f.z1 - f.z0) * s);

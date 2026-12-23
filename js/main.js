@@ -270,8 +270,13 @@
   const camTarget = new THREE.Vector3();
   const FOV = { fpv: 55, pilot: 50, chase: 60 };
   function snapCamera() { placeCamera(1, true); }
+  let camOverride = null; // testes: câmera livre { p: [x,y,z], t: [x,y,z] }
   function placeCamera(dt, snap) {
     const p = drone.pos;
+    if (camOverride) {
+      camera.near = 0.1; camera.fov = 60; camera.updateProjectionMatrix();
+      camera.position.set(camOverride.p[0], camOverride.p[1], camOverride.p[2]); camera.lookAt(camOverride.t[0], camOverride.t[1], camOverride.t[2]); camera.updateMatrixWorld(); return;
+    }
     const near = view === 'fpv' ? 0.03 : 0.1;
     if (camera.fov !== FOV[view] || camera.near !== near) { camera.fov = FOV[view]; camera.near = near; camera.updateProjectionMatrix(); }
     if (view === 'fpv') {
@@ -485,6 +490,7 @@
         flushEvents();
         acc -= STEP;
       }
+      if (Exercises.type() === 'film') { const fm = Filming.frame(dt, { drone, gimbal, aspect: camera.aspect }); if (fm) HUD.toast(fm.msg, fm.big ? 7 : 3); }
       // sensores de obstáculo
       senseObstacles(dt);
       nearest = settings.avoid !== 'off' && avoid.close != null ? Math.max(0, avoid.close - Sim.RADIUS) : null;
@@ -651,8 +657,8 @@
     Profiles.flush();
     const cur = Profiles.cur();
     $('userList').innerHTML = Profiles.list().map((p) => {
-      const br = Profiles.best(p.id, 'rings'), bc = Profiles.best(p.id, 'course'), bt = Profiles.best(p.id, 'timed');
-      const rec = [br != null ? 'argolas ' + mmss(br) : '', bc != null ? 'campo ' + mmss(bc) : '', bt ? 'relógio ' + bt + ' checkpoints' : ''].filter(Boolean).join(' · ');
+      const br = Profiles.best(p.id, 'rings'), bc = Profiles.best(p.id, 'course'), bt = Profiles.best(p.id, 'timed'), bf = Profiles.best(p.id, 'film');
+      const rec = [br != null ? 'argolas ' + mmss(br) : '', bc != null ? 'campo ' + mmss(bc) : '', bt ? 'relógio ' + bt + ' checkpoints' : '', bf ? 'filmagem ' + bf + ' pontos' : ''].filter(Boolean).join(' · ');
       return '<div class="user' + (cur && p.id === cur.id ? ' cur' : '') + '"><div class="info"><b>' + esc(p.name) + (cur && p.id === cur.id ? ' (atual)' : '') + '</b>' +
         '<small>Jogou ' + Profiles.dur(p.playS) + ' · voou ' + Profiles.dur(p.flightS) + ' · ' + p.flights + ' decolagens · ' + p.crashes + ' quedas · ' + (p.distM / 1000).toFixed(1).replace('.', ',') + ' km voados · ' + (p.photos || 0) + ' fotos</small>' +
         '<small>Altura máx. ' + Math.round(p.maxAltM) + ' m · distância máx. ' + Math.round(p.maxDistM) + ' m' + (rec ? ' · Recordes: ' + rec : '') + '</small></div>' +
@@ -927,5 +933,6 @@
   openMenu();
   renderPilot();
   requestAnimationFrame(frame);
-  window.__sim = { drone, env, settings, world, renderer, nav, applySettings, avoid, pilotFig, showPanel, goSpot, takePhoto: () => { photoReq = true; } }; // para testes
+  window.__sim = { drone, env, settings, world, renderer, nav, applySettings, avoid, pilotFig, showPanel, goSpot, takePhoto: () => { photoReq = true; }, // para testes
+    setView: (v) => { view = v; snapCamera(); }, cam: (p, t) => { camOverride = p ? { p, t } : null; }, start: startExercise, get gimbal() { return gimbal; }, set gimbal(v) { gimbal = v; } };
 })();

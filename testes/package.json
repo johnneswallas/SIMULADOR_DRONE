@@ -1,0 +1,6 @@
+{
+  "name": "simulador-drone-testes",
+  "private": true,
+  "description": "Testes no Chrome sem janela: node run.js, node audit.js, node phys.js ../js/sim.js",
+  "dependencies": { "puppeteer-core": "^24.0.0" }
+}

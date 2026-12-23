@@ -210,6 +210,10 @@
       pHair.setColorAt(i, C.setHex([0x2a1a10, 0x4a3020, 0x111111, 0x8a6a3a, 0xc9a66b][Math.floor(R() * 5)]));
       const p = { w, y: w.y || 0, k: w.kid ? 0.6 + R() * 0.12 : 0.9 + R() * 0.18, speed: 1.0 + R() * 0.5, phase: R() * 6, x: 0, z: 0, h: 0, pause: 0, dir: 1, s: 0, tx: 0, tz: 0, moving: true };
       if (w.kind === 'line') { p.len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]); p.s = R() * p.len; p.dir = R() < 0.5 ? 1 : -1; }
+      else if (w.kind === 'loop') { // circuito fechado (pista em volta do lago): corredores e quem caminha
+        if (!w.cum) { w.cum = [0]; for (let k = 1; k <= w.pts.length; k++) { const a = w.pts[k - 1], b = w.pts[k % w.pts.length]; w.cum.push(w.cum[k - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); } }
+        p.len = w.cum[w.cum.length - 1]; p.s = R() * p.len; p.dir = w.dir || (R() < 0.5 ? 1 : -1); if (w.speed) p.speed = w.speed * (0.92 + R() * 0.16); p.off = (R() - 0.5) * (w.width || 1.6);
+      }
       else if (w.kind === 'circle') { p.s = R() * Math.PI * 2; p.speed *= 0.8; }
       else { p.x = w.area.x0 + R() * (w.area.x1 - w.area.x0); p.z = w.area.z0 + R() * (w.area.z1 - w.area.z0); p.tx = p.x; p.tz = p.z; }
       if (w.kid) p.speed *= 1.4;
@@ -354,6 +358,14 @@
           p.x = w.a[0] + (w.b[0] - w.a[0]) * t; p.z = w.a[1] + (w.b[1] - w.a[1]) * t;
           const hh = headingOf((w.b[0] - w.a[0]) * p.dir, (w.b[1] - w.a[1]) * p.dir);
           p.h = angTo(p.h, hh, Math.min(1, dt * 5));
+        } else if (w.kind === 'loop') {
+          if (p.moving) p.s = (p.s + p.dir * p.speed * dt + p.len) % p.len;
+          let k = 1; while (k < w.cum.length - 1 && w.cum[k] < p.s) k++;
+          const a = w.pts[k - 1], b = w.pts[k % w.pts.length], L = w.cum[k] - w.cum[k - 1] || 1, t = (p.s - w.cum[k - 1]) / L;
+          const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+          p.x = a[0] + (b[0] - a[0]) * t - uz * p.off; p.z = a[1] + (b[1] - a[1]) * t + ux * p.off;
+          p.h = angTo(p.h, headingOf(ux * p.dir, uz * p.dir), Math.min(1, dt * 4));
+          p.moving = true;
         } else if (w.kind === 'circle') {
           p.s += w.dir * p.speed / w.r * dt;
           p.x = w.x + Math.cos(p.s) * w.r; p.z = w.z + Math.sin(p.s) * w.r;
@@ -468,7 +480,7 @@
       Sim.addBounds(tr.box);
     }
     update(0);
-    return { update, dynamic, cows, carCount: NC, peopleCount: NP, cowCount: NCOW, henCount: NH };
+    return { update, dynamic, cows, people, carCount: NC, peopleCount: NP, cowCount: NCOW, henCount: NH };
   }
 
   window.Life = { build };

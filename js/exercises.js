@@ -4,7 +4,7 @@
   const bk = (k) => (window.Profiles ? Profiles.key(k) : k); // recorde de cada piloto
 
   const C_NOW = 0x2ee86b, C_NEXT = 0xff9f1c;
-  const NAMES = { free: 'Voo livre', rings: 'Percurso de argolas', landing: 'Pouso de precisão', course: 'Campo de treinamento', timed: 'Contra o relógio' };
+  const NAMES = { free: 'Voo livre', rings: 'Percurso de argolas', landing: 'Pouso de precisão', course: 'Campo de treinamento', timed: 'Contra o relógio', film: 'Filmagem no parque' };
   // pontos espalhados pelo mapa para o contra o relógio
   const BEACONS = [
     [0, 10, -30, 'Campo da base'], [130, 14, -130, 'Praça do chafariz'], [85, 9, -175, 'Rua do centro'], [70, 21, -100, 'Heliponto'],
@@ -79,9 +79,10 @@
       const near = BEACONS.filter((b) => { const d = Math.hypot(b.x, b.z); return d > 50 && d < 230; });
       cur = near[Math.floor(Math.random() * near.length)];
     } else cur = null;
+    if (type === 'film') Filming.start(world);
     paint();
   }
-  function startPos() { return type === 'course' ? world.training.start : null; }
+  function startPos() { return type === 'course' ? world.training.start : type === 'film' ? Filming.startPos(world) : null; }
   const course = () => world.training.course;
 
   function paint() {
@@ -215,6 +216,7 @@
   }
 
   function target() {
+    if (type === 'film') return Filming.target();
     if (done) return null;
     if (type === 'rings') { const r = world.rings[idx]; return r ? { x: r.x, y: r.y, z: r.z, label: 'Argola ' + (idx + 1) } : null; }
     if (type === 'landing') { const p = world.pads[idx]; return p ? { x: p.x, y: p.y + 0.2, z: p.z, label: 'Alvo ' + p.label } : null; }
@@ -224,6 +226,7 @@
   }
 
   function panel() {
+    if (type === 'film') return Filming.panel();
     if (type === 'rings') {
       const best = Store.get(bk('best.rings'), null);
       return 'Argolas <b>' + Math.min(idx, world.rings.length) + '/' + world.rings.length + '</b> · Tempo <b>' + fmtTime(time) + '</b>' +

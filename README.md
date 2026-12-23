@@ -31,6 +31,7 @@ Os programas prontos (`SimuladorDrone.exe` e `SimuladorDrone.apk`) estão nas **
   - `js/industry.js`: área industrial ao norte, com galpões, chaminés com fumaça, guindaste girando e alta tensão.
   - `js/training.js`: campo de treino a noroeste, com 20 checkpoints.
   - `js/farm.js`: a fazenda.
+  - `js/park.js`: o parque de filmagem a oeste do campo de treino.
 - `js/life.js`: carros, caminhões, pessoas, vacas, galinhas e trator.
 - `js/exercises.js`: exercícios, incluindo o Campo de treinamento e o Contra o relógio. No Contra o relógio o sinal não cai.
 - `js/input.js`: manete, teclado e ações. `window.__np` é a manete repassada pelo app Android.
@@ -121,13 +122,28 @@ Etapa 1, correções:
 - Som:
   - o drone ligado e parado faz o som da marcha lenta e o chiado do motor;
   - novo `js/sfx.js`, com o som dos veículos (carro, caminhão, trator, colheitadeira, caminhonete).
-- Colisões e apoio, encontrados por uma auditoria automática (`tools/audit.js` no histórico):
+- Colisões e apoio, encontrados por uma auditoria automática (`testes/audit.js`):
   - bancos com pés e colisão;
   - muros, chaminés, braços de poste e refletores;
   - cercas em todos os trilhos;
   - milharal antigo e canteiros;
   - ninhos apoiados no chão.
 - Animais não atravessam mais galpões, cochos, cercas nem paredes (`U.blocked`).
+
+Etapa 2, parque de filmagem (`js/park.js` e `js/filming.js`). O parque tem 300 × 300 m e fica a oeste do campo de treino:
+
+- Lago com margem irregular. Na física é área de água: encostar derruba o drone, e as hélices perto da água levantam névoa.
+- Píer de madeira com guarda-corpo (dá para pousar nele).
+- Jet ski fazendo oito: acelera, inclina na curva e levanta água. Barco dando a volta.
+- Cerca de 150 árvores altas com galhos e copa em tufos. Tudo tem colisão, e dá para voar por baixo da copa.
+- Pista em volta do lago com corredores e caminhantes (tipo `loop` em `life.js`). Também há coreto, quiosque, bancos, lixeiras e postes.
+- Cachorros acompanham o dono, latem e correm atrás do drone quando ele está baixo.
+- Pombos levantam voo quando o drone chega. Pássaros voam em círculos (e desviam), e há patos no lago. Os pássaros cantam nas árvores.
+- Novo exercício "Filmagem no parque", com 4 planos e nota: seguir o corredor, órbita no coreto, jet ski e travelling do barco. A nota soma:
+  - enquadramento: o alvo no quadro e nos 2/3 centrais;
+  - suavidade: trancos de giro, de gimbal e de aceleração;
+  - distância, órbita (volta completa, raio e altura constantes) ou paralelo.
+- Testes no Chrome sem janela ficam em `testes/`: `npm install` e depois `node run.js`, `node audit.js` ou `node phys.js ../js/sim.js`.
 
 ## Notas técnicas
 

@@ -252,6 +252,8 @@
     g.beginPath(); g.arc(c, c, R, 0, Math.PI * 2); g.fillStyle = 'rgba(12,16,20,.6)'; g.fill();
     g.clip();
     for (const a of mi.areas) { g.fillStyle = a.color; g.fillRect(X(a.minX), Y(a.minZ), (a.maxX - a.minX) * k, (a.maxZ - a.minZ) * k); }
+    for (const pg of mi.polys || []) { g.fillStyle = pg.color; g.beginPath(); pg.pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z)))); g.closePath(); g.fill(); }
+    for (const ln of mi.lines || []) { g.strokeStyle = ln.color; g.lineWidth = Math.max(1, ln.w * k); g.beginPath(); ln.pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z)))); if (ln.closed) g.closePath(); g.stroke(); }
     for (const r of mi.roads) { g.fillStyle = r.dirt ? 'rgba(170,130,80,.55)' : 'rgba(150,150,150,.5)'; g.fillRect(X(r.minX), Y(r.minZ), Math.max(1.5, (r.maxX - r.minX) * k), Math.max(1.5, (r.maxZ - r.minZ) * k)); }
     g.strokeStyle = 'rgba(210,180,130,.8)'; g.lineWidth = 1.5;
     for (const f of mi.fences) g.strokeRect(X(f.x0), Y(f.z0), (f.x1 - f.x0) * k, (f.z1 - f.z0) * k);
