@@ -214,6 +214,23 @@ Etapa 5, mais drones (`js/craft.js` tem os modelos 3D; a física fica no `sim.js
   - a colisão é pelo corpo e pelas 4 hélices coaxiais de 54".
 - **Teste**: `node testes/modelos.js` mede velocidade, frenagem e consumo de bateria de cada modelo.
 
+Correções depois do primeiro teste do executável v7:
+- **Pessoas e bichos não atravessam mais prédios nem uns aos outros.** As pessoas desviam de lado (poste, árvore, banco) ou voltam (prédio). Quem anda solto só escolhe destinos com caminho livre. Pessoas e bichos se afastam uns dos outros. Quem nascia dentro de algo é reposicionado. Teste: `node testes/movers.js`.
+- **Zona de guerra:**
+  - trincheiras interligadas (ligações norte e sul entre as linhas A e B);
+  - segunda entrada larga do bunker de comando, pela linha B;
+  - entulho (terra, tábuas, tambores, caixas, pneus, concreto, toras) e floresta densa, com bosques entre as linhas;
+  - cartazes com mensagens nas salas do bunker e nos abrigos.
+- **Tráfego na zona de guerra:**
+  - 7 blindados e caminhões rodam ao acaso numa rede de estradas com pontes sobre as trincheiras;
+  - andam na mão direita, mantêm distância, esperam no cruzamento e dão meia-volta se a estrada estiver bloqueada;
+  - uma checagem de caixas giradas impede que se atravessem. Teste: `node testes/transito.js`.
+- **Carga no drone DJI** (só na zona de guerra):
+  - granadas de 40 mm, soltas com o botão da foto;
+  - ou carga kamikaze, que detona na batida;
+  - o peso reduz velocidade e subida e gasta mais bateria. O Mini quase não sai do chão.
+- **Parque maior** (480 × 520 m) com trilha externa, gramados novos e bosque de árvores maiores. Mais árvores grandes (até 24 m) pelo mapa.
+
 ## Notas técnicas
 
 - Não usar `logarithmicDepthBuffer`, porque as ruas somem. Use `near` 0,1 (0,03 na câmera do drone) e `polygonOffset` na grama.

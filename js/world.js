@@ -197,6 +197,25 @@
       const rad = kind === 'pine' ? 1.6 + R() * 1.6 : 1.8 + R() * 2.2;
       trees.push({ x, z, kind, trunkH, top, rad });
     }
+    // árvores grandes no resto do mapa (até 24 m), só onde não tem nada: construção, estrada, caminho ou cerca
+    {
+      const pre = Sim.makeIndex(obstacles.slice()), Q = [];
+      const lines = mapItems.lines.map((l) => l.pts);
+      const nearLine = (x, z, d) => lines.some((pts) => { for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], ux = b[0] - a[0], uz = b[1] - a[1], L2 = ux * ux + uz * uz || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / L2)); if (Math.hypot(x - a[0] - ux * t, z - a[1] - uz * t) < d) return true; } return false; });
+      const NBIG = U.quality === 'leve' ? 220 : U.quality === 'medio' ? 360 : 520;
+      let nb = 0, tr = 0;
+      while (nb < NBIG && tr < 20000) {
+        tr++;
+        const x = (R() - 0.5) * 1800, z = (R() - 0.5) * 1800;
+        if (blocked(x, z) || (x > -40 && x < 300 && z > -300 && z < 260 && R() < 0.5)) continue;
+        const rad = 3 + R() * 3;
+        Sim.query(pre, x, z, rad + 4, Q);
+        if (Q.length || nearLine(x, z, rad + 5) || trees.some((t) => Math.hypot(t.x - x, t.z - z) < t.rad + rad)) continue;
+        const kind = R() < 0.35 ? 'pine' : 'round', trunkH = 3 + R() * 3;
+        trees.push({ x, z, kind, trunkH, top: trunkH + 8 + R() * 13, rad: kind === 'pine' ? rad * 0.75 : rad, thick: 1.4 + R() * 0.9 });
+        nb++;
+      }
+    }
     trees.push(...city.trees, ...farm.trees, ...farm2.trees, ...town.trees, ...park.trees);
     buildTrees(scene, trees, add, mapItems, R);
 
@@ -349,8 +368,9 @@
     const C = new THREE.Color();
     let ip = 0, ir = 0;
     trees.forEach((t, k) => {
-      add({ type: 'frustum', x: t.x, z: t.z, y0: 0, y1: t.trunkH, r0: 0.26, r1: 0.18, label: 'árvore' });
-      trunkMesh.setMatrixAt(k, mat(t.x, 0, t.z, 0, 1, t.trunkH, 1));
+      const th = t.thick || 1; // tronco mais grosso nas árvores grandes
+      add({ type: 'frustum', x: t.x, z: t.z, y0: 0, y1: t.trunkH, r0: 0.26 * th, r1: 0.18 * th, label: 'árvore' });
+      trunkMesh.setMatrixAt(k, mat(t.x, 0, t.z, 0, th, t.trunkH, th));
       if (t.color) C.setHex(t.color).offsetHSL(0, 0, (R() - 0.5) * 0.06);
       else C.setHSL(0.27 + R() * 0.08, 0.45 + R() * 0.2, 0.22 + R() * 0.1);
       if (t.kind === 'pine') {

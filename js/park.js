@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   const { Merger, mat, top } = U;
-  const AREA = { x0: -660, x1: -360, z0: -420, z1: -120 };
+  const AREA = { x0: -840, x1: -360, z0: -600, z1: -80 }; // 480 × 520 m
   const LAKE = { x: -520, z: -285, rx: 75, rz: 52 };
   const lakeR = (a) => 1 + 0.07 * Math.sin(3 * a + 1) + 0.04 * Math.sin(5 * a + 2); // margem irregular
   const GAZ = { x: -430, z: -185 };                 // coreto
@@ -203,7 +203,7 @@
     scene.add(solid.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
 
     /* ---------- árvores grandes (copa larga e galhos) ---------- */
-    const NT = Math.round(150 * QL);
+    const NT = Math.round(420 * QL);
     const TPL = [];
     for (let k = 0; k < 6; k++) TPL.push(treeTemplate(R));
     const nearPath = (x, z, pts, closed, d) => {
@@ -214,18 +214,26 @@
       }
       return false;
     };
-    const LAWNS = [{ x: GAZ.x, z: GAZ.z, r: 34 }, { x: -612, z: -200, r: 30 }, { x: -440, z: -370, r: 22 }];
+    const LAWNS = [{ x: GAZ.x, z: GAZ.z, r: 34 }, { x: -612, z: -200, r: 30 }, { x: -440, z: -370, r: 22 }, { x: -760, z: -170, r: 38 }, { x: -720, z: -500, r: 34 }, { x: -470, z: -520, r: 30 }];
+    // trilha externa do bosque (retângulo de cantos redondos a 24 m da borda)
+    const trail = [];
+    { const I = 24, Rr = 30, x0 = AREA.x0 + I, x1 = AREA.x1 - I, z0 = AREA.z0 + I, z1 = AREA.z1 - I;
+      const cs = [[x1 - Rr, z0 + Rr, -Math.PI / 2], [x1 - Rr, z1 - Rr, 0], [x0 + Rr, z1 - Rr, Math.PI / 2], [x0 + Rr, z0 + Rr, Math.PI]];
+      cs.forEach(([cx, cz, a0]) => { for (let k = 0; k <= 6; k++) { const a = a0 + k / 6 * Math.PI / 2; trail.push([cx + Math.cos(a) * Rr, cz + Math.sin(a) * Rr]); } }); }
+    ribbon(trail, 2.8, true, 0xa08f70);
     const placed = [];
     let tries = 0;
     while (placed.length < NT && tries < 20000) {
       tries++;
       const x = AREA.x0 + 6 + R() * (AREA.x1 - AREA.x0 - 12), z = AREA.z0 + 6 + R() * (AREA.z1 - AREA.z0 - 12);
-      if (inLake(x, z, 1.12) || nearPath(x, z, loop, true, 5.5)) continue;
+      if (inLake(x, z, 1.12) || nearPath(x, z, loop, true, 5.5) || nearPath(x, z, trail, true, 4.5)) continue;
       if (entries.some((e) => nearPath(x, z, e, false, 4.5))) continue;
       if (LAWNS.some((l) => Math.hypot(x - l.x, z - l.z) < l.r)) continue;
       if (Math.hypot(x - KQ.x, z - KQ.z) < 10 || (Math.abs(x - PX) < 8 && z < pierRootZ + 4 && z > pierRootZ - 12)) continue;
       if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < 9)) continue;
-      placed.push({ x, z, k: 0.85 + R() * 0.4, ry: R() * 6.28, t: Math.floor(R() * TPL.length) });
+      // no bosque novo (fora do miolo antigo) as árvores são maiores
+      const old = x > -660 && z > -420 && z < -120;
+      placed.push({ x, z, k: old ? 0.85 + R() * 0.4 : 1.0 + R() * 0.55, ry: R() * 6.28, t: Math.floor(R() * TPL.length) });
     }
     const woodMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -265,6 +273,9 @@
     entries.slice(0, 3).forEach((e) => { for (let i = 0; i < 2; i++) walkers.push({ kind: 'line', a: e[0], b: e[e.length - 1], y: 0.04 }); });
     for (let i = 0; i < Math.round(5 * QL + 1); i++) walkers.push({ kind: 'area', area: { x0: LAWNS[1].x - 18, x1: LAWNS[1].x + 18, z0: LAWNS[1].z - 18, z1: LAWNS[1].z + 18 }, kid: R() < 0.4 });
     for (let i = 0; i < 4; i++) walkers.push({ kind: 'circle', x: GAZ.x, z: GAZ.z, r: 10.5, dir: R() < 0.5 ? -1 : 1, y: 0.04 });
+    // trilha do bosque e os gramados novos
+    for (let i = 0; i < Math.round(6 * QL + 1); i++) walkers.push({ kind: 'loop', pts: trail, speed: i % 2 ? 2.8 + R() * 0.5 : 1.2 + R() * 0.3, width: 1.6, y: 0.04 });
+    LAWNS.slice(3).forEach((l) => { for (let i = 0; i < Math.round(4 * QL + 1); i++) walkers.push({ kind: 'area', area: { x0: l.x - l.r * 0.6, x1: l.x + l.r * 0.6, z0: l.z - l.r * 0.6, z1: l.z + l.r * 0.6 }, kid: R() < 0.4 }); });
 
     /* ---------- barcos: jet ski em oito e barco em volta ---------- */
     const boats = buildBoats(scene, dynamic);
@@ -454,7 +465,7 @@
     const birds = [];
     for (let i = 0; i < NB; i++) {
       const t = P.trees[Math.floor(R() * P.trees.length)] || { x: LAKE.x, z: LAKE.z };
-      birds.push({ cx: t.x + (R() - 0.5) * 60, cz: t.z + (R() - 0.5) * 60, R: 25 + R() * 50, y0: 22 + R() * 22, a: R() * 6.28, w: (R() < 0.5 ? -1 : 1) * (0.15 + R() * 0.12), flap: R() * 6, x: 0, y: 0, z: 0, h: 0, dodge: 0,
+      birds.push({ cx: t.x + (R() - 0.5) * 60, cz: t.z + (R() - 0.5) * 60, R: 25 + R() * 50, y0: 30 + R() * 22, a: R() * 6.28, w: (R() < 0.5 ? -1 : 1) * (0.15 + R() * 0.12), flap: R() * 6, x: 0, y: 0, z: 0, h: 0, dodge: 0,
         obs: { type: 'sphere', x: 0, y: 0, z: 0, r: 0.3, label: 'pássaro' } });
     }
     birds.forEach((b) => dynamic.push(b.obs));
