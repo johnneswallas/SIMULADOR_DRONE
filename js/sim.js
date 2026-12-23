@@ -9,6 +9,7 @@
   let TMAX0 = 2.2 * G;   // empuxo máximo real (m/s²), com o drone vazio; muda com o modelo
   let TMAX = TMAX0;      // sobe sozinho se o piloto pedir velocidades acima das reais (ajustes sem limite)
   let RADIUS = 0.2;      // raio de colisão (pontas das hélices); muda com o modelo
+  let LK = 1;            // limite de velocidade por excesso de peso (1 = normal)
   let MR = 1;            // massa agora / massa vazio (drone agrícola com o tanque cheio pesa 1,77×)
   const BODY_H = 0.06;   // altura do centro acima dos pés
 
@@ -22,24 +23,24 @@
   // tempo de voo e freada de até 30 m no Sport. Normal e Cine a DJI não publica (valores típicos do DJI Fly).
   // modes: [velocidade horizontal, subida, descida, giro °/s]; mais pesado = o vento empurra menos
   const MODELS = {
-    mini:  { name: 'DJI Mini 5 Pro (249 g)', short: 'Mini 5 Pro', K2: 0.01765, K1: 0.05, agil: 1.0, flightMin: 36, rangeKm: 20, hz: 240, tiltS: 38, brkS: 5.6, rthV: 12,
+    mini:  { name: 'DJI Mini 5 Pro (249 g)', short: 'Mini 5 Pro', kg: 0.249, K2: 0.01765, K1: 0.05, agil: 1.0, flightMin: 36, rangeKm: 20, hz: 240, tiltS: 38, brkS: 5.6, rthV: 12,
       modes: { cine: [5, 3, 3, 30], normal: [12, 6, 6, 75], sport: [18, 10, 6, 130] } },
-    air:   { name: 'DJI Air 3S (724 g)', short: 'Air 3S', K2: 0.01223, K1: 0.035, agil: 1.12, flightMin: 45, rangeKm: 20, hz: 190, tiltS: 36, brkS: 7.6, rthV: 14,
+    air:   { name: 'DJI Air 3S (724 g)', short: 'Air 3S', kg: 0.724, K2: 0.01223, K1: 0.035, agil: 1.12, flightMin: 45, rangeKm: 20, hz: 190, tiltS: 36, brkS: 7.6, rthV: 14,
       modes: { cine: [5, 3, 3, 30], normal: [15, 6, 6, 75], sport: [21, 10, 10, 150] } },
-    mavic: { name: 'DJI Mavic 4 Pro (1063 g)', short: 'Mavic 4 Pro', K2: 0.00823, K1: 0.03, agil: 1.25, flightMin: 51, rangeKm: 30, hz: 165, tiltS: 35, brkS: 10.5, rthV: 15,
+    mavic: { name: 'DJI Mavic 4 Pro (1063 g)', short: 'Mavic 4 Pro', kg: 1.063, K2: 0.00823, K1: 0.03, agil: 1.25, flightMin: 51, rangeKm: 30, hz: 165, tiltS: 35, brkS: 10.5, rthV: 15,
       modes: { cine: [5, 6, 6, 30], normal: [18, 6, 6, 80], sport: [25, 10, 10, 150] } },
     // FPV de ataque: a física dele é a do fpv.js (acro); estes números só servem às partes comuns da tela
     fpv7:  { name: 'FPV 7" de ataque (~2,8 kg com ogiva)', short: 'FPV 7"', fpv: true, K2: 0.006, K1: 0.03, agil: 1, flightMin: 14, rangeKm: 4, hz: 300, tiltS: 45, brkS: 8, rthV: 20,
       modes: { cine: [5, 3, 3, 30], normal: [15, 6, 6, 75], sport: [30, 10, 10, 150] } },
     // cinewhoop com dutos nas hélices: pequeno, ágil, para voar perto e por dentro das coisas
-    avata: { name: 'DJI Avata 2 (377 g, hélices com dutos)', short: 'Avata 2', K2: 0.0235, K1: 0.06, agil: 0.8, flightMin: 23, rangeKm: 13, hz: 420, tiltS: 35, brkS: 6, rthV: 10, rad: 0.12, kind: 'duct', cam: [0.1, 0.035],
+    avata: { name: 'DJI Avata 2 (377 g, hélices com dutos)', short: 'Avata 2', kg: 0.377, K2: 0.0235, K1: 0.06, agil: 0.8, flightMin: 23, rangeKm: 13, hz: 420, tiltS: 35, brkS: 6, rthV: 10, rad: 0.12, kind: 'duct', cam: [0.1, 0.035],
       modes: { cine: [3, 2, 2, 40], normal: [8, 6, 6, 90], sport: [16, 9, 6, 180] } },
     // drone industrial de inspeção: grande, pesado, aguenta vento de 12 m/s e voa 55 min
-    m350:  { name: 'DJI Matrice 350 RTK (6,5 kg)', short: 'Matrice 350', K2: 0.0098, K1: 0.02, agil: 1.6, flightMin: 55, rangeKm: 20, hz: 95, tiltS: 30, brkS: 12, rthV: 16, rad: 0.7, tmax: 2.0, kind: 'matrice', cam: [0.22, 0.28],
+    m350:  { name: 'DJI Matrice 350 RTK (6,5 kg)', short: 'Matrice 350', kg: 6.47, K2: 0.0098, K1: 0.02, agil: 1.6, flightMin: 55, rangeKm: 20, hz: 95, tiltS: 30, brkS: 12, rthV: 16, rad: 0.7, tmax: 2.0, kind: 'matrice', cam: [0.22, 0.28],
       hull: [[0, 0.5, 0, 0.35], [-0.32, 0.52, -0.32, 0.28], [0.32, 0.52, -0.32, 0.28], [-0.32, 0.52, 0.32, 0.28], [0.32, 0.52, 0.32, 0.28]],
       modes: { cine: [5, 3, 3, 30], normal: [15, 6, 5, 60], sport: [23, 6, 5, 100] } },
     // pulverizador agrícola: 52 kg vazio + 40 kg de calda. O tanque esvazia pulverizando e o drone fica mais leve
-    agras: { name: 'DJI Agras T50 (52 kg + tanque de 40 L)', short: 'Agras T50', K2: 0.043, K1: 0.03, agil: 2.2, flightMin: 18, rangeKm: 2, hz: 48, tiltS: 25, brkS: 5, rthV: 8, rad: 1.75, tmax: 2.4, m0: 52, tank: 40, flow: 16, kind: 'agras', cam: [0.6, 1.0],
+    agras: { name: 'DJI Agras T50 (52 kg + tanque de 40 L)', short: 'Agras T50', K2: 0.043, K1: 0.03, agil: 2.2, flightMin: 18, rangeKm: 2, hz: 48, tiltS: 25, brkS: 5, rthV: 8, rad: 1.75, tmax: 2.9, m0: 52, tank: 40, flow: 16, kind: 'agras', cam: [0.6, 1.0],
       hull: [[0, 1.0, 0, 0.55], [-0.78, 1.25, -0.78, 0.72], [0.78, 1.25, -0.78, 0.72], [-0.78, 1.25, 0.78, 0.72], [0.78, 1.25, 0.78, 0.72]],
       modes: { cine: [3, 2, 2, 30], normal: [7, 4, 3, 60], sport: [10, 6, 3, 90] } },
   };
@@ -405,7 +406,7 @@
       home: { x: home.x, y: home.y, z: home.z },
       pos: { x: home.x, y: home.y, z: home.z },
       vel: { x: 0, y: 0, z: 0 },
-      dmg: 0, kill: null, hits: 0, load: null, spray: false, // tiros levados (zona de guerra)
+      dmg: 0, kill: null, hits: 0, load: null, spray: false, pay: 0, bombs: 0, // tiros levados (zona de guerra)
       heading: home.heading || 0, yawRate: 0,
       up: { x: 0, y: 1, z: 0 }, thrust: 0, rotor: 0,
       state: 'off', rthPhase: null,
@@ -465,7 +466,12 @@
     const m = MODES[d.mode];
     const md = MODELS[model];
     if (d.load == null) d.load = md.tank || 0;
-    MR = md.m0 ? (md.m0 + d.load) / md.m0 : 1;
+    // massa: tanque de calda (agrícola) e carga presa embaixo (granadas, zona de guerra)
+    const m0 = md.m0 || md.kg || 1;
+    MR = (m0 + (md.tank ? d.load : 0) + (d.pay || 0)) / m0;
+    // carregado perto do limite: sobra pouco empuxo para controlar, então a controladora limita velocidade e subida
+    const spare = 1 - MR * G / TMAX0;
+    LK = MR > 1.01 ? clamp(spare / 0.45, 0.12, 1) : 1;
     if (d.spray) { // pulverizando: a vazão sai do tanque (só no ar)
       if (d.load <= 0 || !md.tank) { d.spray = false; d.load = Math.max(0, d.load); if (md.tank) emit(d, 'warn', 'Tanque vazio: volte para reabastecer'); }
       else if (d.state === 'flying' || d.state === 'rth') d.load = Math.max(0, d.load - md.flow / 60 * dt);
@@ -589,7 +595,7 @@
         vzT = d.holdAlt != null ? clamp((d.holdAlt - pm.y) * 1.2, -1, 1) : 0;
       } else {
         if (Math.abs(input.thr) > 0.03) {
-          vzT = input.thr > 0 ? input.thr * m.vUp : input.thr * m.vDown;
+          vzT = input.thr > 0 ? input.thr * m.vUp * LK : input.thr * m.vDown;
           // proteção de pouso (sensor de baixo): desce mais devagar perto do chão
           vzT = Math.max(vzT, -clamp(0.6 + 0.45 * agl, 0.6, m.vDown));
           d.holdAlt = null;
@@ -629,7 +635,7 @@
       } else if (posOk) {
         const allowSticks = st === 'flying' || st === 'landing' || (st === 'rth' && d.rthPhase === 'descend');
         if (allowSticks && sticks) {
-          const k = st === 'flying' ? m.vH : 2;
+          const k = st === 'flying' ? m.vH * Math.max(0.3, LK) : 2;
           vtx = (fx * input.pitch + rx * input.roll) * k;
           vtz = (fz * input.pitch + rz * input.roll) * k;
           d.hold = null;

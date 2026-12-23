@@ -12,7 +12,7 @@
     model: 'mini', speedsBy: {}, hud: 'full', gpsReal: 'real', linkReal: 'real',
     sound: 'real', volume: 70, beeps: true, batt: 'off', battMin: 0, battLow: 30, battRth: true,
     magReal: 'real', range: 1500, vidLag: 'real', maxDist: 0,
-    grip: 'real', avoid: 'brake', hostile: true,
+    grip: 'real', avoid: 'brake', hostile: true, djiLoad: 'none',
     fpvMode: 'acro', fpvThr: 'center', fpvRate: 520, fpvCenter: 140, fpvExpo: 0.45, fpvTilt: 30, fpvFov: 100, fpvLoad: 'warhead', fpvBatt: 'liion', fpvLink: 'radio', hands: true, menuOk: 0, menuBack: 1, padGlyphs: 'ps', spot: null,
     show: { state: true, mode: true, gps: true, sig: true, batt: true, obs: true, wind: true, radar: true, alt: true, dist: true, hs: true, vs: true, gimbal: true, cam: true, btns: true },
   };
@@ -170,8 +170,9 @@
     env.grip = settings.grip;
     Fpv.configure(settings);
     // trocou de drone: começa um voo novo com o drone certo (física, bateria e tela são outras)
-    if (lastModel && lastModel !== settings.model) { lastModel = settings.model; resetFlight(); HUD.toast('Drone trocado: ' + Sim.MODELS[settings.model].short + ' (voo novo)', 2); }
-    lastModel = settings.model;
+    if (lastModel && lastModel !== settings.model) { lastModel = settings.model; lastLoad = settings.djiLoad; resetFlight(); HUD.toast('Drone trocado: ' + Sim.MODELS[settings.model].short + ' (voo novo)', 2); }
+    else if (lastLoad != null && lastLoad !== settings.djiLoad) { lastLoad = settings.djiLoad; resetFlight(); }
+    lastModel = settings.model; lastLoad = settings.djiLoad;
     pickVisual();
     const tk = (Sim.MODELS[settings.model] || {}).tank;
     $('tankInfo').style.display = tk ? '' : 'none';
@@ -179,7 +180,72 @@
     document.body.classList.toggle('model-fpv', isFpv());
   }
   function startHint() { return isFpv() ? 'FPV: aperte Decolar (T / botão A) para ARMAR; ACRO sem estabilização. Botão de modo (M) troca para ANGLE' : 'Ligue os motores (CSC) ou segure Decolar'; }
-  let lastModel = null;
+  let lastModel = null, lastLoad = null;
+  /* ---- carga do drone DJI (zona de guerra): granadas para soltar ou carga kamikaze ---- */
+  const BOMBS = { mini: 1, avata: 1, air: 2, mavic: 3, m350: 6 }, GREN_KG = 0.25, BOOM_KG = 0.4;
+  function loadPayload() {
+    drone.pay = 0; drone.bombs = 0;
+    if (isFpv() || settings.djiLoad === 'none') return;
+    const md = Sim.MODELS[settings.model];
+    if (settings.djiLoad === 'drop') { drone.bombs = BOMBS[settings.model] || 0; drone.pay = drone.bombs * GREN_KG; }
+    else if (md.kg) drone.pay = BOOM_KG;
+    if (!drone.pay) { HUD.toast(md.short + ' não leva carga', 2.5); return; }
+    const m0 = md.kg || 1, r = (m0 + drone.pay) / m0;
+    const txt = settings.djiLoad === 'drop' ? drone.bombs + (drone.bombs > 1 ? ' granadas' : ' granada') + ' (' + fmtKg(drone.pay) + ')' : 'carga kamikaze de ' + fmtKg(drone.pay);
+    HUD.toast(md.short + ' com ' + txt + (r > 1.9 ? ': pesado demais, quase não sobe' : r > 1.35 ? ': bem mais lento e gasta mais bateria' : '') + '. Só funciona na zona de guerra.', 4);
+  }
+  const fmtKg = (k) => (k < 1 ? Math.round(k * 1000) + ' g' : k.toFixed(1).replace('.', ',') + ' kg');
+  const bombs = [], bombGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.1, 8), bombMat = new THREE.MeshLambertMaterial({ color: 0x4d5a3a });
+  function dropBomb() {
+    if (!War.inArea(drone.pos.x, drone.pos.z)) { HUD.toast('Carga travada: só solta dentro da zona de guerra', 2); return; }
+    drone.bombs--; drone.pay = Math.max(0, drone.pay - GREN_KG);
+    const m = new THREE.Mesh(bombGeo, bombMat); m.position.set(drone.pos.x, drone.pos.y - 0.05, drone.pos.z); scene.add(m);
+    bombs.push({ x: drone.pos.x, y: drone.pos.y - 0.05, z: drone.pos.z, vx: drone.vel.x, vy: drone.vel.y, vz: drone.vel.z, m });
+    HUD.toast('Granada solta' + (drone.bombs ? ' (restam ' + drone.bombs + ')' : ' (acabaram)'), 1.5);
+  }
+  function updateBombs(dt) {
+    for (let i = bombs.length - 1; i >= 0; i--) {
+      const b = bombs[i];
+      let hit = false;
+      for (let k = 0; k < 4 && !hit; k++) { // passos curtos: a granada cai rápido
+        const h = dt / 4, sp = Math.hypot(b.vx, b.vy, b.vz), kd = 0.012 * sp; // arrasto pequeno (corpo com aletas)
+        b.vx -= kd * b.vx * h; b.vz -= kd * b.vz * h; b.vy -= (Sim.G + kd * b.vy) * h;
+        b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h;
+        const obs = Sim.localObstacles(env, b, 4);
+        if (Sim.collide(obs, b, 0.05) || b.y <= Sim.groundY(obs, b.x, b.z, b.y + 0.05)) hit = true;
+        const w = Sim.waterAt(obs, b.x, b.z); if (w && b.y <= w.y) { hit = true; b.water = true; }
+      }
+      b.m.position.set(b.x, b.y, b.z); b.m.rotation.x += dt * 2;
+      if (!hit && b.y > -50) continue;
+      scene.remove(b.m); bombs.splice(i, 1);
+      const msg = b.water ? 'caiu na água' : world.war.impact({ x: b.x, y: b.y + 0.1, z: b.z }, { x: b.vx, y: b.vy, z: b.vz }, { radius: 4, small: true });
+      HUD.toast('Granada: ' + msg, 4);
+      if (window.Dust) Dust.emit(b.x, b.y + 0.2, b.z, 30, { size: 0.8, grow: 3, spread: 0.6, up: 3, out: 3, life: 2.5, alpha: 0.5, color: 0x4a4030 });
+      Sfx.cannon(b.x, b.y, b.z);
+    }
+  }
+  // kamikaze: bateu rápido dentro da zona de guerra = detona
+  let preSpd = 0;
+  function kamikaze(e) {
+    if (isFpv() || settings.djiLoad !== 'boom' || !(drone.pay > 0) || preSpd < 3 || !War.inArea(drone.pos.x, drone.pos.z)) return null;
+    drone.pay = 0;
+    const msg = world.war.impact({ x: drone.pos.x, y: drone.pos.y + 0.1, z: drone.pos.z }, { x: drone.vel.x, y: drone.vel.y, z: drone.vel.z }, { radius: 3, small: true });
+    Sfx.cannon(drone.pos.x, drone.pos.y, drone.pos.z);
+    if (window.Dust) Dust.emit(drone.pos.x, drone.pos.y + 0.2, drone.pos.z, 30, { size: 0.8, grow: 3, spread: 0.6, up: 3, out: 3, life: 2.5, alpha: 0.5, color: 0x3a3428 });
+    if (e.type !== 'crash') drone.kill = 'DETONOU: ' + msg; // na próxima volta da física o drone cai com essa mensagem
+    return 'DETONOU: ' + msg;
+  }
+  // carga desenhada embaixo do drone
+  const payG = new THREE.Group(); scene.add(payG);
+  for (let k = 0; k < 6; k++) { const m = new THREE.Mesh(bombGeo, bombMat); m.rotation.x = Math.PI / 2; m.position.set((k % 2 ? 0.03 : -0.03), 0, (Math.floor(k / 2) - 1) * 0.05); payG.add(m); }
+  const boomBox = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.05, 0.1), new THREE.MeshLambertMaterial({ color: 0x5a5030 })); payG.add(boomBox);
+  const PAY_Y = { fold: -0.025, duct: -0.005, matrice: 0.27 };
+  function updatePayVisual() {
+    const on = !isFpv() && drone.pay > 0 && vis.group.visible;
+    payG.visible = on; if (!on) return;
+    payG.position.copy(vis.group.position); payG.quaternion.copy(vis.group.quaternion);
+    payG.children.forEach((c, k) => { c.visible = c === boomBox ? settings.djiLoad === 'boom' : settings.djiLoad === 'drop' && k < drone.bombs; c.position.y = PAY_Y[(Sim.MODELS[settings.model] || {}).kind || 'fold'] || -0.025; });
+  }
   function isFpv() { return !!(Sim.MODELS[settings.model] && Sim.MODELS[settings.model].fpv); }
   function battMinutes() { return settings.battMin > 0 ? settings.battMin : Sim.MODELS[settings.model].flightMin; }
   applySettings();
@@ -215,6 +281,8 @@
     Sim.resetDrone(drone, home);
     applySettings();
     if (isFpv()) Fpv.reset(drone);
+    bombs.forEach((b) => scene.remove(b.m)); bombs.length = 0;
+    loadPayload();
     world.pilot = pil ? { x: pil.x, y: pil.y, z: pil.z } : { x: home.x - Math.sin(home.heading) * 7, y: (home.y || 0) + 1.7, z: home.z + Math.cos(home.heading) * 7 };
     homePad.visible = Math.hypot(home.x - world.home.x, home.z - world.home.z) > 2.5 || Math.abs((home.y || 0) - world.home.y) > 0.5;
     homePad.position.set(home.x, (home.y || 0) + 0.02, home.z);
@@ -457,6 +525,8 @@
     if (b.photo.edge && tankM) { // drone agrícola: o botão da foto liga/desliga a pulverização
       if (!drone.spray && !(drone.load > 0)) HUD.toast('Tanque vazio: pouse e recomece o voo para reabastecer', 2.5);
       else { drone.spray = !drone.spray; HUD.toast(drone.spray ? 'Pulverizando (16 L/min)' : 'Pulverização desligada', 1.5); }
+    } else if (b.photo.edge && !isFpv() && settings.djiLoad === 'drop') {
+      if (drone.bombs > 0) dropBomb(); else HUD.toast(drone.pay === 0 && !(drone.bombs > 0) && (BOMBS[settings.model] || 0) ? 'Sem granadas: recomece o voo para recarregar' : (Sim.MODELS[settings.model].short + ' não leva granadas'), 2);
     } else if (b.photo.edge) photoReq = true;
 
     if (isFpv()) { // FPV: um toque arma/desarma; não tem GPS (sem voltar para casa nem frear)
@@ -485,10 +555,11 @@
 
   function flushEvents() {
     for (const e of drone.events) {
+      if ((e.type === 'crash' || e.type === 'collision') && !/^DETONOU/.test(e.msg || '')) { const k = kamikaze(e); if (k && e.type === 'crash') e.msg = k; else if (k) continue; }
       if (e.type === 'crash') {
         crashWhy = e.msg;
         const boom = /^DETONOU/.test(e.msg || '');
-        $('crash').querySelector('h2').textContent = boom ? (/DESTRU|atingido/.test(e.msg) ? 'ALVO ATINGIDO' : 'DETONOU') : 'O DRONE CAIU';
+        $('crash').querySelector('h2').textContent = boom ? (/destru|atingid|imobilizad/i.test(e.msg) ? 'ALVO ATINGIDO' : 'DETONOU') : 'O DRONE CAIU';
         if (!boom) { Sound.crash(settings); Profiles.add('crashes', 1); }
       }
       else if (e.msg && e.type !== 'landed') HUD.toast(e.msg, e.type === 'collision' ? 1.5 : 2.5);
@@ -596,6 +667,7 @@
       acc += dt;
       while (acc >= STEP) {
         const prev = { x: drone.pos.x, y: drone.pos.y, z: drone.pos.z };
+        preSpd = Math.hypot(drone.vel.x, drone.vel.y, drone.vel.z);
         Sim.windStep(env.wind, STEP);
         (isFpv() ? Fpv.step : Sim.step)(drone, STEP, {
           thr: inp.ctl.thr, yaw: inp.ctl.yaw, pitch: inp.ctl.pitch, roll: inp.ctl.roll,
@@ -655,6 +727,13 @@
     }
     if (now - lastRender >= gap) { renderer.render(scene, camera); lastRender = now; }
     document.body.classList.toggle('vfpv', view === 'fpv');
+    if (!paused) updateBombs(dt);
+    updatePayVisual();
+    if (!isFpv() && settings.djiLoad !== 'none' && !(Sim.MODELS[settings.model] || {}).tank) {
+      const inZ = War.inArea(drone.pos.x, drone.pos.z);
+      $('tankInfo').style.display = drone.pay > 0 || drone.bombs > 0 ? '' : 'none';
+      $('tankInfo').textContent = (settings.djiLoad === 'drop' ? 'Granadas: ' + drone.bombs + ' (botão FOTO solta)' : 'Carga kamikaze ' + fmtKg(BOOM_KG)) + ' · ' + (inZ ? 'ARMADA' : 'travada fora da zona de guerra');
+    }
     if ((Sim.MODELS[settings.model] || {}).tank) {
       const tk = Sim.MODELS[settings.model].tank, l = drone.load == null ? tk : drone.load;
       $('tankInfo').textContent = 'Tanque ' + Math.round(l) + ' L de ' + tk + ' · ' + Math.round(Sim.MODELS[settings.model].m0 + l) + ' kg' + (drone.spray ? ' · PULVERIZANDO' : '');
@@ -903,7 +982,7 @@
   bind('sWindDir', 'windDir', null, (v) => v);
   bind('sGust', 'gust', (v) => v + '%', parseFloat);
   bind('sTurb', 'turb');
-  bind('sHostile', 'hostile');
+  bind('sHostile', 'hostile'); bind('sDjiLoad', 'djiLoad');
   bind('sFpvMode', 'fpvMode'); bind('sFpvThr', 'fpvThr');
   bind('sFpvRate', 'fpvRate', null, parseFloat); bind('sFpvCenter', 'fpvCenter', null, parseFloat); bind('sFpvExpo', 'fpvExpo', null, parseFloat);
   bind('sFpvTilt', 'fpvTilt', null, parseFloat); bind('sFpvFov', 'fpvFov', null, parseFloat);
@@ -1076,6 +1155,6 @@
   openMenu();
   renderPilot();
   requestAnimationFrame(frame);
-  window.__sim = { drone, env, settings, world, renderer, nav, applySettings, avoid, pilotFig, showPanel, goSpot, takePhoto: () => { photoReq = true; }, // para testes
+  window.__sim = { drone, env, settings, world, renderer, nav, applySettings, avoid, pilotFig, showPanel, goSpot, takePhoto: () => { photoReq = true; }, drop: () => dropBomb(), // para testes
     setView: (v) => { view = v; snapCamera(); }, cam: (p, t) => { camOverride = p ? { p, t } : null; }, start: startExercise, get gimbal() { return gimbal; }, set gimbal(v) { gimbal = v; } };
 })();

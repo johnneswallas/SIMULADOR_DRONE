@@ -1167,7 +1167,7 @@
       let killed = 0;
       soldiers.forEach((s) => { if (s.alive && Math.hypot(s.x - p.x, s.y + 1 - p.y, s.z - p.z) < R && losStrict(p, s)) { s.alive = false; s.st = 'idle'; killed++; } });
       // antiaérea
-      aas.forEach((a) => { if (a.alive && Math.hypot(a.x - p.x, 1.2 - p.y, a.z - p.z) < 2.6) { a.alive = false; a.guns.rotation.x = -0.15; a.mount.rotation.z = 0.2; msgs.push('Antiaérea destruída'); soldiers.forEach((s) => { if (s.crew === a) s.alive = false; }); } });
+      aas.forEach((a) => { if (a.alive && Math.hypot(a.x - p.x, 1.2 - p.y, a.z - p.z) < (opts.small ? 1.6 : 2.6)) { a.alive = false; a.guns.rotation.x = -0.15; a.mount.rotation.z = 0.2; msgs.push('Antiaérea destruída'); soldiers.forEach((s) => { if (s.crew === a) s.alive = false; }); } });
       // veículos: o ponto de impacto no sistema do veículo
       for (const vh of vehicles) {
         const dx = p.x - vh.x, dz = p.z - vh.z;
@@ -1176,7 +1176,7 @@
         const lx = dx * c + dz * s, lz = -dx * s + dz * c; // lz < 0 = frente
         if (Math.abs(lx) > vh.hw + 0.4 || Math.abs(lz) > vh.hl + 0.4 || p.y > 3.4) continue;
         if (vh.dead) { msgs.push((vh.kind === 'tank' ? 'Tanque' : 'Veículo') + ' já estava destruído'); break; }
-        msgs.push(vehicleHit(vh, lx, p.y, lz, v));
+        msgs.push(vehicleHit(vh, lx, p.y, lz, v, opts.small));
         break;
       }
       if (killed) msgs.push(killed === 1 ? '1 soldado atingido' : killed + ' soldados atingidos');
@@ -1190,10 +1190,18 @@
       if (vh.snd) Sfx.remove(vh.snd);
       return why;
     }
-    function vehicleHit(vh, lx, y, lz, v) {
+    function vehicleHit(vh, lx, y, lz, v, small) {
       const down = v ? -v.y / (Math.hypot(v.x, v.y, v.z) || 1) : 0.5; // vindo de cima?
-      if (vh.kind !== 'tank') return kill(vh, (vh.kind === 'apc' ? 'Blindado' : 'Caminhão') + ' destruído (blindagem fina)');
       const top = y > 1.3, turretD = Math.hypot(lx, lz - 0.2);
+      if (small) { // granada ou carga pequena (drone DJI): só fura o que não tem blindagem ou entra por uma abertura
+        if (vh.kind === 'truck') return kill(vh, 'Caminhão destruído (sem blindagem)');
+        if (vh.kind === 'apc') return y > 1.9 && Math.abs(lx) < 0.7 && Math.abs(lz) < 1 ? kill(vh, 'Entrou pela escotilha: BLINDADO DESTRUÍDO') : 'Blindado: só estilhaços na blindagem, sem efeito';
+        if (vh.cage && y > 2.0 && turretD < 2.0 && lz < 1.7) return 'A grade anti-drone segurou a carga';
+        if (Math.hypot(lx - 0.45, lz - 0.45) < 0.5 && y > 1.85) return kill(vh, 'Entrou pela escotilha aberta: TANQUE DESTRUÍDO');
+        if (lz > 1.6 && top) { vh.stuck = true; return 'Grade do motor danificada: tanque imobilizado (não destruído)'; }
+        return 'Carga pequena demais para a blindagem do tanque: sem efeito';
+      }
+      if (vh.kind !== 'tank') return kill(vh, (vh.kind === 'apc' ? 'Blindado' : 'Caminhão') + ' destruído (blindagem fina)');
       if (vh.cage && y > 2.0 && turretD < 2.0 && lz < 1.7) return 'A grade anti-drone segurou o impacto: tanque intacto';
       if (lz > 1.6 && (top || lz > 3.1)) return kill(vh, 'Acertou o compartimento do motor: TANQUE DESTRUÍDO');
       if (turretD > 1.1 && turretD < 1.75 && y > 1.3 && y < 1.85) return kill(vh, 'Acertou o anel da torre: TANQUE DESTRUÍDO');

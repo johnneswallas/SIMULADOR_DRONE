@@ -401,6 +401,8 @@ body.craft-fpv.vfpv #view { filter: saturate(.8) contrast(1.08) brightness(1.03)
 
     <h3 class="sec">Zona de guerra</h3>
     <div class="row"><label>Hostilidade<small>Ligada: depois que o drone cruza a cerca, os soldados e a antiaérea atiram nele (drone derrubado = novo voo). Desligada: dá para entrar e atacar sem revide</small></label><input type="checkbox" id="sHostile"></div>
+    <div class="row"><label>Carga do drone DJI<small>Só funciona dentro da zona de guerra. Granadas: o botão da FOTO solta uma (40 mm, 0,25 kg cada; Mini 1, Avata 1, Air 2, Mavic 3, Matrice 6). Kamikaze: carga de 0,4 kg que detona na batida. O peso entra na física: o drone sobe e acelera menos e gasta mais bateria (o Mini quase não sai do chão)</small></label>
+      <select id="sDjiLoad"><option value="none">Sem carga</option><option value="drop">Granadas para soltar</option><option value="boom">Carga kamikaze (detona na batida)</option></select></div>
 
     <h3 class="sec">Realismo</h3>
     <div class="row"><label>Escolha rápida<small>Liga ou desliga tudo de uma vez; depois dá para mudar cada item</small></label>
