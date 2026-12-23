@@ -36,6 +36,7 @@
           const zf = front < 0 ? lz0 + 0.3 : lz1 - 0.3, mc = R() < 0.5 ? 0xe8e2d6 : h.wallColor;
           solid.add(new THREE.BoxGeometry(lotW * 0.4, 1, 0.2), mat(x + lotW * 0.2, 0.5, zf), mc);
           solid.add(new THREE.BoxGeometry(lotW * 0.4, 1, 0.2), mat(x + lotW * 0.8, 0.5, zf), mc);
+          for (const mx of [x + lotW * 0.2, x + lotW * 0.8]) add({ type: 'box', minX: mx - lotW * 0.2, maxX: mx + lotW * 0.2, minY: 0, maxY: 1, minZ: zf - 0.1, maxZ: zf + 0.1, label: 'muro' });
           if (R() < 0.55) out.trees.push({ x: cx + (R() - 0.5) * (lotW - 3), z: front < 0 ? lz1 - 2.2 : lz0 + 2.2, kind: R() < 0.75 ? 'round' : 'pine', trunkH: 1.5, top: 4.5 + R() * 3, rad: 1.3 + R() * 0.9 });
           if (R() < 0.35) out.parked.push({ x: x + lotW * 0.5 + (R() < 0.5 ? -1 : 1) * (size.w / 2 + 0.8 > lotW / 2 - 1 ? 0 : size.w / 2 + 0.8), z: zf + (front < 0 ? 2.6 : -2.6), heading: front < 0 ? 0 : Math.PI, skip: size.w / 2 + 2.2 > lotW / 2 });
           x += lotW;
@@ -119,7 +120,7 @@
       for (let k = 0; k < 8; k++) {
         const a = k * Math.PI / 4 + Math.PI / 8;
         out.trees.push({ x: cx + Math.cos(a) * 11, z: cz + Math.sin(a) * 11, kind: 'round', trunkH: 2, top: 6.5 + R() * 2, rad: 2 + R() * 0.6 });
-        solid.add(new THREE.BoxGeometry(1.8, 0.12, 0.5), mat(cx + Math.cos(a) * 8.6, 0.45, cz + Math.sin(a) * 8.6, -a + Math.PI / 2), 0x8d6e63);
+        City.bench(solid, add, cx + Math.cos(a) * 8.6, cz + Math.sin(a) * 8.6, a - Math.PI / 2, true);
       }
       for (let i = 0; i < 6; i++) out.walkers.push({ kind: 'circle', x: cx, z: cz, r: 6.9, dir: R() < 0.5 ? -1 : 1, y: 0.08 });
     }
@@ -205,6 +206,7 @@
           const hx = px + dx * 1.4, hz = pz + dz * 1.4;
           poleM.add(new THREE.CylinderGeometry(0.04, 0.04, 1.4, 8), mat((px + hx) / 2, 6.6, (pz + hz) / 2, Math.atan2(dx, dz), 1, 1, 1, Math.PI / 2), 0x5a5f63);
           heads.add(new THREE.SphereGeometry(0.28, 14, 8), mat(hx, 6.45, hz, 0, 1, 0.4, 1), 0xffffff);
+          add({ type: 'seg', ax: px, ay: 6.6, az: pz, bx: hx, by: 6.45, bz: hz, r: 0.15, label: 'poste de luz' });
           pools.add(new THREE.CircleGeometry(6, 24), mat(hx, 0.1, hz, 0, 1, 1, 1, -Math.PI / 2), 0xffffff);
           // fios até o poste anterior (atravessam os cruzamentos)
           if (prev) {

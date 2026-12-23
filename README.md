@@ -22,6 +22,7 @@ Os programas prontos (`SimuladorDrone.exe` e `SimuladorDrone.apk`) estão nas **
   - Bússola: interferência perto de metal e de alta tensão (`world.magSources`).
   - Sinal do piloto até o drone: alcance, atraso, imagem travando e volta para casa sem sinal.
 - `js/audio.js`: som sintetizado na hora (sem arquivos de áudio). Hélices, chiado do ar, Doppler, distância até o piloto, bipes de aviso e batida.
+- `js/sfx.js`: sons do mundo, também sintetizados. Motores pela rotação e pelo número de cilindros, pneus, água, esteiras, tiros, latidos e pássaros. Só as fontes mais próximas tocam.
 - `js/world.js`: monta o mundo.
 - `js/util.js`: funções comuns.
 - O cenário:
@@ -104,6 +105,29 @@ Recuperada do `SimuladorDrone.exe`, porque o commit original se perdeu.
 - Menu navegável pela manete (`js/menunav.js`).
 - Boneco do piloto e, na visão do piloto, as mãos com o controle e o celular (`js/pilotfig.js`).
 - No `.exe`, as fotos vão para `Imagens\Simulador de Drone`, e o som liga sem precisar de clique.
+
+### v7 (em andamento)
+
+Etapa 1, correções:
+
+- Física com índice espacial (`Sim.makeIndex` e `Sim.query`): cada passo testa só os obstáculos perto do drone. Ficou 32 vezes mais leve (de 421 para 13 ms de processador por segundo de voo, com 4270 obstáculos).
+- Ajustes sem teto, cada um com o seu botão ↺ de padrão de fábrica:
+  - acima do valor real aparece um aviso com o máximo real;
+  - a física aumenta a inclinação (até 80°) e o empuxo para a velocidade pedida ser alcançada de verdade.
+- Câmera do drone:
+  - começa no horizonte, como o DJI;
+  - a base de pouso tem o tamanho real (55 cm).
+- Chão e superfícies grandes divididos em pedaços de até 50 m. Inteiros, eles sumiam com a câmera rente ao chão.
+- Som:
+  - o drone ligado e parado faz o som da marcha lenta e o chiado do motor;
+  - novo `js/sfx.js`, com o som dos veículos (carro, caminhão, trator, colheitadeira, caminhonete).
+- Colisões e apoio, encontrados por uma auditoria automática (`tools/audit.js` no histórico):
+  - bancos com pés e colisão;
+  - muros, chaminés, braços de poste e refletores;
+  - cercas em todos os trilhos;
+  - milharal antigo e canteiros;
+  - ninhos apoiados no chão.
+- Animais não atravessam mais galpões, cochos, cercas nem paredes (`U.blocked`).
 
 ## Notas técnicas
 

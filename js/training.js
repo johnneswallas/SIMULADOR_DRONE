@@ -14,7 +14,7 @@
     const turf = U.texture(U.canvas(256, 256, (g) => {
       for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#4f9a3e' : '#57a645'; g.fillRect(0, i * 32, 256, 32); }
     }), (F.x1 - F.x0) / 20, (F.z1 - F.z0) / 20);
-    const tg = new THREE.PlaneGeometry(F.x1 - F.x0, F.z1 - F.z0);
+    const tg = new THREE.PlaneGeometry(F.x1 - F.x0, F.z1 - F.z0, Math.ceil((F.x1 - F.x0) / 40), Math.ceil((F.z1 - F.z0) / 40));
     const tm = new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ map: turf }));
     tm.rotation.x = -Math.PI / 2; tm.position.set((F.x0 + F.x1) / 2, 0.02, (F.z0 + F.z1) / 2);
     scene.add(tm);
@@ -150,6 +150,8 @@
       m.add(new THREE.CylinderGeometry(0.15, 0.2, 15, 10), mat(x, 7.5, z), 0x7b8085);
       add({ type: 'frustum', x, z, y0: 0, y1: 15, r0: 0.2, r1: 0.15, label: 'torre de luz' });
       glow.add(new THREE.BoxGeometry(2.2, 0.9, 0.5), mat(x, 15.3, z, Math.atan2((F.x0 + F.x1) / 2 - x, (F.z0 + F.z1) / 2 - z)), 0xffffff);
+      add({ type: 'sphere', x, y: 15.3, z, r: 1.15, label: 'refletor' });
+      add({ type: 'box', minX: x - 0.05, maxX: x + 0.05, minY: 13.2, maxY: 14, minZ: z, maxZ: z + 1.2, label: 'bandeira' });
       m.add(new THREE.BoxGeometry(0.04, 0.8, 1.2), mat(x, 13.6, z + 0.6), 0x2e86c1); // bandeira
     }
     const gMat = new THREE.MeshLambertMaterial({ color: 0xdedede, emissive: 0xfff6dd, emissiveIntensity: 0 });

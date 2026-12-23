@@ -6,7 +6,8 @@
   const DEG = Math.PI / 180;
   let K2 = 0.022;        // arrasto quadrático (1/m) — depende do modelo
   let K1 = 0.05;         // arrasto linear (1/s)
-  const TMAX = 2.2 * G;  // empuxo máximo (m/s²)
+  const TMAX0 = 2.2 * G; // empuxo máximo real (m/s²)
+  let TMAX = TMAX0;      // sobe sozinho se o piloto pedir velocidades acima das reais (ajustes sem limite)
   const RADIUS = 0.2;    // raio de colisão (pontas das hélices)
   const BODY_H = 0.06;   // altura do centro acima dos pés
 
@@ -20,11 +21,11 @@
   // tempo de voo e freada de até 30 m no Sport. Normal e Cine a DJI não publica (valores típicos do DJI Fly).
   // modes: [velocidade horizontal, subida, descida, giro °/s]; mais pesado = o vento empurra menos
   const MODELS = {
-    mini:  { name: 'DJI Mini 5 Pro (249 g)', short: 'Mini 5 Pro', K2: 0.01765, K1: 0.05, agil: 1.0, flightMin: 36, hz: 240, tiltS: 38, brkS: 5.6, rthV: 12,
+    mini:  { name: 'DJI Mini 5 Pro (249 g)', short: 'Mini 5 Pro', K2: 0.01765, K1: 0.05, agil: 1.0, flightMin: 36, rangeKm: 20, hz: 240, tiltS: 38, brkS: 5.6, rthV: 12,
       modes: { cine: [5, 3, 3, 30], normal: [12, 6, 6, 75], sport: [18, 10, 6, 130] } },
-    air:   { name: 'DJI Air 3S (724 g)', short: 'Air 3S', K2: 0.01223, K1: 0.035, agil: 1.12, flightMin: 45, hz: 190, tiltS: 36, brkS: 7.6, rthV: 14,
+    air:   { name: 'DJI Air 3S (724 g)', short: 'Air 3S', K2: 0.01223, K1: 0.035, agil: 1.12, flightMin: 45, rangeKm: 20, hz: 190, tiltS: 36, brkS: 7.6, rthV: 14,
       modes: { cine: [5, 3, 3, 30], normal: [15, 6, 6, 75], sport: [21, 10, 10, 150] } },
-    mavic: { name: 'DJI Mavic 4 Pro (1063 g)', short: 'Mavic 4 Pro', K2: 0.00823, K1: 0.03, agil: 1.25, flightMin: 51, hz: 165, tiltS: 35, brkS: 10.5, rthV: 15,
+    mavic: { name: 'DJI Mavic 4 Pro (1063 g)', short: 'Mavic 4 Pro', K2: 0.00823, K1: 0.03, agil: 1.25, flightMin: 51, rangeKm: 30, hz: 165, tiltS: 35, brkS: 10.5, rthV: 15,
       modes: { cine: [5, 6, 6, 30], normal: [18, 6, 6, 80], sport: [25, 10, 10, 150] } },
   };
   const MODE_ORDER = ['cine', 'normal', 'sport'];
@@ -51,10 +52,23 @@
       m.vUp = s.vUp > 0 ? s.vUp : d.vUp;
       m.vDown = s.vDown > 0 ? s.vDown : d.vDown;
       m.yaw = s.yawDeg > 0 ? s.yawDeg * DEG : d.yaw;
-      // inclinação suficiente para chegar na velocidade (com folga), até 50 graus
+      // inclinação suficiente para chegar na velocidade (com folga). Até 50° é o real; acima da velocidade
+      // real (ajuste sem limite) deixa inclinar até 80° para a velocidade pedida ser alcançável de verdade
       const need = Math.atan((K2 * m.vH * m.vH + K1 * m.vH) / G) + 4 * DEG;
-      m.tilt = Math.min(50 * DEG, Math.max(d.tilt, need));
+      m.tilt = Math.min(need > 50 * DEG ? 80 * DEG : 50 * DEG, Math.max(d.tilt, need));
     }
+    // empuxo: o real (2,2 g) ou o que for preciso para segurar a altura inclinado e subir na velocidade pedida
+    let t = TMAX0;
+    for (const k of MODE_ORDER) {
+      const m = MODES[k];
+      t = Math.max(t, G / Math.cos(m.tilt) * 1.15, (G + K2 * m.vUp * m.vUp + K1 * m.vUp) * 1.3);
+    }
+    TMAX = t;
+  }
+  // o valor passou do que o drone real faz? (para avisar nos ajustes)
+  function realMax(mode, key) {
+    const d = MODELS[model].modes[mode];
+    return { vH: d[0], vUp: d[1], vDown: d[2], yawDeg: d[3] }[key];
   }
   // maior velocidade no ar que o modo aguenta (= vento que ele consegue vencer)
   function capacity(mode) {
@@ -235,6 +249,56 @@
     }
     return best;
   }
+  /* Índice espacial: grade de células de CELL metros. Em vez de testar o mapa inteiro a cada passo,
+     testa só o que está nas células perto do ponto. */
+  const CELL = 16;
+  function makeIndex(list) {
+    const ix = { cells: new Map(), always: [], stamp: 1, marks: new WeakMap() };
+    for (const o of list) indexAdd(ix, o);
+    return ix;
+  }
+  function indexAdd(ix, o) {
+    if (o.bx0 === undefined) addBounds(o);
+    if (o.bx0 === undefined || o.bx1 - o.bx0 > 4000) { ix.always.push(o); return; }
+    for (let i = Math.floor(o.bx0 / CELL); i <= Math.floor(o.bx1 / CELL); i++) {
+      for (let j = Math.floor(o.bz0 / CELL); j <= Math.floor(o.bz1 / CELL); j++) {
+        const k = i * 65536 + j;
+        let c = ix.cells.get(k);
+        if (!c) { c = []; ix.cells.set(k, c); }
+        c.push(o);
+      }
+    }
+  }
+  // o que está a até r metros de (x, z), sem repetir; out é reaproveitado
+  function query(ix, x, z, r, out) {
+    out = out || [];
+    out.length = 0;
+    const s = ++ix.stamp;
+    for (const o of ix.always) out.push(o);
+    for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) {
+      for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
+        const c = ix.cells.get(i * 65536 + j);
+        if (!c) continue;
+        for (let n = 0; n < c.length; n++) {
+          const o = c[n];
+          if (ix.marks.get(o) === s) continue;
+          ix.marks.set(o, s);
+          out.push(o);
+        }
+      }
+    }
+    return out;
+  }
+  // obstáculos perto do drone: os fixos (pelo índice) mais os que se mexem
+  const localBuf = [];
+  function localObstacles(env, p, r) {
+    if (!env.index) return env.obstacles || [];
+    query(env.index, p.x, p.z, r, localBuf);
+    const dyn = env.dynamic;
+    if (dyn) for (let n = 0; n < dyn.length; n++) localBuf.push(dyn[n]);
+    return localBuf;
+  }
+
   // caixa envolvente para descarte rápido
   function addBounds(o) {
     switch (o.type) {
@@ -339,8 +403,8 @@
   function step(d, dt, input, env) {
     const m = MODES[d.mode];
     const firm = env.grip === 'firm';
-    const tiltE = firm ? Math.min(55 * DEG, m.tilt + 12 * DEG) : m.tilt; // inclinação usada
-    const obstacles = env.obstacles || [];
+    const tiltE = firm ? Math.max(m.tilt, Math.min(55 * DEG, m.tilt + 12 * DEG)) : m.tilt; // inclinação usada
+    const obstacles = localObstacles(env, d.pos, 24); // 24 m: cobre a turbulência (15 m) e a velocidade do passo
     const turb = env.turbulence === false ? 1 : turbulenceAt(obstacles, d.pos);
     const wind = windAt(env.wind, d.pos, turb);
     d.windHere = wind;
@@ -768,12 +832,12 @@
   }
 
   const Sim = {
-    G, DEG, MODES, MODE_ORDER, MODE_DEFAULTS, MODELS, setSpeeds, setModel, capacity, RADIUS, BODY_H, roofH, startRth,
-    get K1() { return K1; }, get K2() { return K2; }, get model() { return model; },
+    G, DEG, MODES, MODE_ORDER, MODE_DEFAULTS, MODELS, setSpeeds, setModel, capacity, realMax, RADIUS, BODY_H, roofH, startRth,
+    get K1() { return K1; }, get K2() { return K2; }, get model() { return model; }, get TMAX() { return TMAX; },
     clamp, angDiff,
     createWind, windStep, windAt, windBase,
     createDrone, resetDrone, step, tiltAngle,
-    collide, addBounds, groundY, turbulenceAt,
+    collide, addBounds, groundY, turbulenceAt, makeIndex, indexAdd, query, localObstacles,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Sim;
   else root.Sim = Sim;

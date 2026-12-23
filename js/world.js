@@ -44,7 +44,8 @@
     }), 80, 80);
     gtex.anisotropy = 16;
     // polygonOffset empurra a grama para trás: ruas e plantações por cima não piscam
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshLambertMaterial({ map: gtex, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }));
+    // dividido em pedaços de 50 m: um quadrado único de 4 km some quando a câmera do drone está rente ao chão (recorte perde precisão)
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000, 80, 80), new THREE.MeshLambertMaterial({ map: gtex, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }));
     ground.rotation.x = -Math.PI / 2;
     scene.add(ground);
 
@@ -293,10 +294,14 @@
       tGlow.material.opacity = on ? 1 : 0.1;
     }
 
+    // índice espacial dos obstáculos fixos (a física e os animais só olham o que está perto)
+    const index = Sim.makeIndex(obstacles);
+    U.staticIndex = index;
+    const gBuf = [];
     return {
-      obstacles, dynamic: life.dynamic.concat(industry.dynamic, farm2.dynamic), rings, pads, home: HOME, pilot: PILOT, mapItems, windsock: sock, update, training, life, magSources,
-      farm2, spots, isDusty,
-      groundY: (x, z, y) => Sim.groundY(obstacles, x, z, y),
+      obstacles, index, dynamic: life.dynamic.concat(industry.dynamic, farm2.dynamic), rings, pads, home: HOME, pilot: PILOT, mapItems, windsock: sock, update, training, life, magSources,
+      farm2, spots, isDusty, groundMesh: ground,
+      groundY: (x, z, y) => Sim.groundY(Sim.query(index, x, z, 1, gBuf), x, z, y),
     };
   }
 

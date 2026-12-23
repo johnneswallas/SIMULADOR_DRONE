@@ -153,7 +153,7 @@
       placeCar(i, p.x, p.z, p.heading);
       const o = { type: 'box', label: 'carro estacionado' }; carBox(o, p.x, p.z, p.heading); add(o);
     });
-    moving.forEach((c) => { c.box = { type: 'box', label: 'carro' }; dynamic.push(c.box); });
+    moving.forEach((c) => { c.box = { type: 'box', label: 'carro' }; dynamic.push(c.box); c.x = c.z = 0; c.v = c.speed; Sfx.source('car', c); });
 
     /* ================= caminhões ================= */
     const tg = truckGeometries();
@@ -190,7 +190,7 @@
       placeTruck(i, p.x, p.z, p.heading);
       const o = { type: 'box', label: 'caminhão estacionado' }; truckBox(o, p.x, p.z, p.heading); add(o);
     });
-    tMoving.forEach((c) => { c.box = { type: 'box', label: 'caminhão' }; dynamic.push(c.box); });
+    tMoving.forEach((c) => { c.box = { type: 'box', label: 'caminhão' }; dynamic.push(c.box); c.x = c.z = 0; c.v = c.speed; c.y = 1.2; Sfx.source('truck', c); });
 
     /* ================= pessoas ================= */
     const walkers = data.walkers;
@@ -306,7 +306,8 @@
     let flip = false;
     for (let z = pl.z0 + 4; z <= pl.z1 - 4; z += 6) { tPts.push(flip ? [pl.x1 - 6, z] : [pl.x0 + 6, z], flip ? [pl.x0 + 6, z] : [pl.x1 - 6, z]); flip = !flip; }
     const tPath = lanePath(tPts, false, 0.001);
-    const tr = { s: 0, h: 0, init: false, box: { type: 'box', label: 'trator' } };
+    const tr = { s: 0, h: 0, init: false, box: { type: 'box', label: 'trator' }, x: 0, z: 0, y: 1.5, v: 2.6 };
+    Sfx.source('tractor', tr);
     dynamic.push(tr.box);
 
     /* ================= atualização ================= */
@@ -322,7 +323,7 @@
         c.s += c.speed * dt;
         const p = along(c.path, c.s);
         c.h = c.init ? angTo(c.h, p.h, Math.min(1, dt * 7)) : p.h; c.init = true;
-        placeCar(i, p.x, p.z, c.h);
+        placeCar(i, p.x, p.z, c.h); c.x = p.x; c.z = p.z;
         setBase(p.x, 0, p.z, c.h); part(beams, i, 0, 0, 0);
         carBox(c.box, p.x, p.z, c.h); Sim.addBounds(c.box);
       });
@@ -332,7 +333,7 @@
         c.s += c.speed * dt;
         const p = along(c.path, c.s);
         c.h = c.init ? angTo(c.h, p.h, Math.min(1, dt * 4)) : p.h; c.init = true;
-        placeTruck(i, p.x, p.z, c.h);
+        placeTruck(i, p.x, p.z, c.h); c.x = p.x; c.z = p.z;
         setBase(p.x, 0, p.z, c.h); part(tBeams, i, 0, 0.3, -2.4, 0, 1.2, 1.2, 1.2);
         truckBox(c.box, p.x, p.z, c.h); Sim.addBounds(c.box);
       });
@@ -391,13 +392,18 @@
           let nx = c.x + Math.sin(c.h) * 3.2 * dt, nz = c.z - Math.cos(c.h) * 3.2 * dt;
           if (nx < pa.x0 + 1.5 || nx > pa.x1 - 1.5) { c.fh = headingOf(-Math.sin(c.h), -Math.cos(c.h)); c.h = c.fh; nx = c.x; }
           if (nz < pa.z0 + 1.5 || nz > pa.z1 - 1.5) { c.fh = headingOf(Math.sin(c.h), Math.cos(c.h)); c.h = c.fh; nz = c.z; }
+          if (U.blocked(nx + Math.sin(c.h) * 1.2, nz - Math.cos(c.h) * 1.2, 0.9, 0.45) && !U.blocked(c.x, c.z, 0.9, 0.3)) { c.fh = c.h + Math.PI * (0.6 + R() * 0.8); c.h = angTo(c.h, c.fh, 0.5); nx = c.x; nz = c.z; }
           c.x = nx; c.z = nz; walking = true; c.phase += dt * 6;
         } else if (c.state === 'walk') {
           const dx = c.tx - c.x, dz = c.tz - c.z, d = Math.hypot(dx, dz);
           if (d > 0.5) {
             const want = headingOf(dx, dz);
             c.h = angTo(c.h, want, Math.min(1, dt * 1.2));
-            if (Math.abs(Sim.angDiff(want, c.h)) < 0.6) { c.x += Math.sin(c.h) * 0.75 * dt; c.z -= Math.cos(c.h) * 0.75 * dt; walking = true; }
+            if (Math.abs(Sim.angDiff(want, c.h)) < 0.6) {
+              const nx = c.x + Math.sin(c.h) * 0.75 * dt, nz = c.z - Math.cos(c.h) * 0.75 * dt;
+              if (U.blocked(nx + Math.sin(c.h) * 1.2, nz - Math.cos(c.h) * 1.2, 0.9, 0.45) && !U.blocked(c.x, c.z, 0.9, 0.3)) c.t = 0; // algo na frente: para e escolhe outro lugar
+              else { c.x = nx; c.z = nz; walking = true; }
+            }
           } else c.t = 0;
         }
         c.graze += ((c.state === 'graze' ? 1 : 0) - c.graze) * Math.min(1, dt * 1.5);
@@ -436,7 +442,7 @@
           const sp = h.scared > 0 ? 2.3 : 0.9;
           let nx = h.x + Math.sin(h.h) * sp * dt, nz = h.z - Math.cos(h.h) * sp * dt;
           const a = h.area;
-          if (nx < a.x0 || nx > a.x1 || nz < a.z0 || nz > a.z1) { h.h += Math.PI * (0.6 + R() * 0.8); nx = h.x; nz = h.z; }
+          if (nx < a.x0 || nx > a.x1 || nz < a.z0 || nz > a.z1 || (U.blocked(nx + Math.sin(h.h) * 0.2, nz - Math.cos(h.h) * 0.2, 0.3, 0.12) && !U.blocked(h.x, h.z, 0.3, 0.08))) { h.h += Math.PI * (0.6 + R() * 0.8); nx = h.x; nz = h.z; }
           h.x = nx; h.z = nz; moving = true; h.phase += dt * 18;
         }
         if (h.peck > 0) h.peck -= dt;
@@ -456,7 +462,7 @@
       tr.s += 2.6 * dt;
       const p = along(tPath, tr.s);
       tr.h = tr.init ? angTo(tr.h, p.h, Math.min(1, dt * 2.5)) : p.h; tr.init = true;
-      tractor.position.set(p.x, 0, p.z); tractor.rotation.y = -tr.h;
+      tractor.position.set(p.x, 0, p.z); tractor.rotation.y = -tr.h; tr.x = p.x; tr.z = p.z;
       if (window.Dust) Dust.emit(p.x - Math.sin(tr.h) * 2.6, 0.3, p.z + Math.cos(tr.h) * 2.6, 9 * dt, { size: 0.7, grow: 2.2, spread: 1.1, up: 0.6, life: 3, alpha: 0.3, color: 0x9a7a52 });
       Object.assign(tr.box, { minX: p.x - 1.6, maxX: p.x + 1.6, minY: 0, maxY: 2.9, minZ: p.z - 1.6, maxZ: p.z + 1.6 });
       Sim.addBounds(tr.box);

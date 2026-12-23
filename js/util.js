@@ -104,8 +104,16 @@
     m.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], uvz, color); // leste
     m.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], uvz, color); // oeste
   }
+  // superfície horizontal; as grandes viram pedaços de até 40 m (câmera rente ao chão não as faz sumir)
   function top(m, x0, x1, y, z0, z1, color) {
-    m.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], null, color);
+    const nx = Math.max(1, Math.ceil((x1 - x0) / 40)), nz = Math.max(1, Math.ceil((z1 - z0) / 40));
+    for (let i = 0; i < nx; i++) {
+      const a0 = x0 + (x1 - x0) * i / nx, a1 = x0 + (x1 - x0) * (i + 1) / nx;
+      for (let j = 0; j < nz; j++) {
+        const b0 = z0 + (z1 - z0) * j / nz, b1 = z0 + (z1 - z0) * (j + 1) / nz;
+        m.quad([a0, y, b1], [a1, y, b1], [a1, y, b0], [a0, y, b0], null, color);
+      }
+    }
   }
 
   /* Hora do dia: cada parte do cenário registra como muda. */
@@ -130,5 +138,21 @@
   let QUAL = 'alto';
   try { const st = JSON.parse(localStorage.getItem('simdrone.settings') || '{}'); if (st.quality) QUAL = st.quality; else if (('ontouchstart' in window) || navigator.maxTouchPoints > 0) QUAL = 'leve'; } catch (e) { /* sem armazenamento */ }
 
-  window.U = { rng, canvas, texture, glowTexture, mat, Merger, walls, top, TOD, canopy, quality: QUAL };
+  /* Algo do mapa ocupa este ponto? Para bichos e pessoas não atravessarem paredes, galpões, cercas e cochos.
+     Ignora o que é rente ao chão (meio-fio, piso) e plantação. U.staticIndex é montado pelo World. */
+  const BLK = [], BLK2 = [];
+  function blocked(x, z, y, r) {
+    const ix = window.U.staticIndex;
+    if (!ix) return false;
+    Sim.query(ix, x, z, r + 1, BLK);
+    BLK2.length = 0;
+    for (const o of BLK) {
+      if (o.crop || o.type === 'floor' || o.label === 'argola') continue;
+      if (o.type === 'box' && o.maxY < 0.25) continue;
+      BLK2.push(o);
+    }
+    return !!Sim.collide(BLK2, { x, y, z }, r);
+  }
+
+  window.U = { rng, canvas, texture, glowTexture, mat, Merger, walls, top, TOD, canopy, blocked, quality: QUAL, staticIndex: null };
 })();

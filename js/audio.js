@@ -2,7 +2,7 @@
    chiado do ar, efeito Doppler, distância até quem ouve e bipes de aviso como os do controle da DJI. */
 (function () {
   'use strict';
-  let ac = null, master, bus, lp, pan, noiseG, noiseF, motors = [], ready = false;
+  let ac = null, master, world, bus, lp, pan, noiseG, noiseF, whineG, motors = [], ready = false;
   const st = { rpm: [0, 0, 0, 0], prevUp: null, prevYaw: 0, dop: 1, beepT: 0, vol: 0, spin: 0, was: false };
 
   function init() {
@@ -11,6 +11,7 @@
     if (!C) return;
     try { ac = new C(); } catch (e) { return; }
     master = ac.createGain(); master.gain.value = 0; master.connect(ac.destination);
+    world = ac.createGain(); world.gain.value = 0; world.connect(ac.destination); // sons do mundo (js/sfx.js)
     pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
     lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6000; lp.Q.value = 0.5;
     if (pan) { lp.connect(pan); pan.connect(master); } else lp.connect(master);
@@ -23,8 +24,13 @@
       const g2 = ac.createGain(); g2.gain.value = 0.05;
       o1.connect(g1); g1.connect(bus); o2.connect(g2); g2.connect(bus);
       o1.frequency.value = 100; o2.frequency.value = 200;
-      o1.start(); o2.start();
-      motors.push({ o1, o2, det: 1 + (i - 1.5) * 0.006 });
+      // chiado agudo do controlador do motor (ESC) e da passagem das pás: é o que mais se ouve do drone parado ligado
+      const o3 = ac.createOscillator(); o3.type = 'triangle';
+      const g3 = ac.createGain(); g3.gain.value = 0.022;
+      o3.connect(g3); g3.connect(bus);
+      o1.frequency.value = 100; o2.frequency.value = 200; o3.frequency.value = 600;
+      o1.start(); o2.start(); o3.start();
+      motors.push({ o1, o2, o3, det: 1 + (i - 1.5) * 0.006 });
     }
     // chiado do ar das hélices
     const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), ch = buf.getChannelData(0);
@@ -50,6 +56,7 @@
     st.lastS = S;
     const on = S.sound !== 'off' && !s.paused;
     set(master.gain, on ? (S.volume / 100) : 0, 0.08);
+    set(world.gain, on ? (S.volume / 100) * 0.8 : 0, 0.08);
     if (!on) return;
 
     // rotação de cada motor: raiz do empuxo; diferenças ao inclinar e girar
@@ -60,7 +67,8 @@
     if (motorsOn) st.spin = Math.min(1, st.spin + dt / 0.9);
     else st.spin = Math.max(0, st.spin - dt / (d.state === 'crashed' ? 0.35 : 2.2));
     const ease = st.spin * st.spin * (3 - 2 * st.spin);
-    const base = st.spin > 0 ? Math.max(0.5, Math.sqrt(Math.max(0, motorsOn ? d.thrust : 0) / Sim.G)) * ease : 0;
+    // ligado no chão (sem empuxo) as hélices giram em marcha lenta: ~60% da rotação de pairar
+    const base = st.spin > 0 ? Math.max(0.6, Math.sqrt(Math.max(0, motorsOn ? d.thrust : 0) / Sim.G)) * ease : 0;
     let dp = 0, dr = 0, dy = 0;
     if (st.prevUp && dt > 0) {
       const ux = (d.up.x - st.prevUp.x) / dt, uz = (d.up.z - st.prevUp.z) / dt;
@@ -93,12 +101,13 @@
     const f0 = (s.model && s.model.hz) || 220;
     for (let i = 0; i < 4; i++) {
       const f = Math.max(20, f0 * st.rpm[i] * motors[i].det * st.dop);
-      set(motors[i].o1.frequency, f, 0.03); set(motors[i].o2.frequency, f * 2, 0.03);
+      set(motors[i].o1.frequency, f, 0.03); set(motors[i].o2.frequency, f * 2, 0.03); set(motors[i].o3.frequency, f * 4.1, 0.03);
     }
     const near = real ? Math.min(1, 2.5 / dist) : 1;          // som cai com a distância
-    const loud = Math.min(1.3, avg * avg);                     // mais empuxo = mais alto
+    // mais empuxo = mais alto; parado ligado ainda é bem audível (o drone real é barulhento já na marcha lenta)
+    const loud = Math.min(1.3, Math.max(avg * avg, motorsOn ? 0.42 * ease : 0));
     set(bus.gain, avg > 0.05 ? loud * near : 0, 0.05);
-    set(noiseG.gain, avg > 0.05 ? 0.22 * avg * avg * avg * near : 0, 0.05);
+    set(noiseG.gain, avg > 0.05 ? Math.max(0.22 * avg * avg * avg, motorsOn ? 0.05 * ease : 0) * near : 0, 0.05);
     set(noiseF.frequency, 500 + 900 * avg, 0.05);
     set(lp.frequency, real ? Math.max(500, 9000 / (1 + dist / 25)) : 7000, 0.1); // de longe só chega o grave
     if (pan) {
@@ -183,5 +192,6 @@
   }
 
   window.Sound = { init, update, beep, crash, powerOn, shutter, get ready() { return ready; },
+    ctx: () => (ready ? { ac, world } : null), lastSettings: () => st.lastS,
     debug: () => (ready ? { f: motors[0].o1.frequency.value, g: bus.gain.value, m: master.gain.value, lp: lp.frequency.value, state: ac.state } : null) };
 })();

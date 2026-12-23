@@ -119,6 +119,15 @@
   .row label small { display: block; color: var(--dim); }
   .row input[type=range] { width: 200px; }
   .row output { width: 70px; text-align: right; font-variant-numeric: tabular-nums; }
+  .row output.fmt { display: none; }
+  .row input.num, .speeds input { width: 74px; font: inherit; background: #11181e; color: var(--txt); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; text-align: right; }
+  .row .unit { width: 34px; color: var(--dim); font-size: 12px; }
+  button.rst { background: transparent; border: 1px solid transparent; color: var(--dim); opacity: .35; padding: 2px 7px; border-radius: 6px; font-size: 15px; line-height: 1; cursor: pointer; min-width: 0; }
+  button.rst.mod { opacity: 1; color: #ffb454; border-color: #ffb45466; }
+  button.rst:hover { opacity: 1; }
+  .speeds .spd { display: inline-flex; align-items: center; gap: 2px; }
+  .speeds input.over { border-color: #ff9a3c; color: #ffb454; }
+  .warnline { display: none; color: #ffb454; font-size: 12px; padding: 4px 0 6px; line-height: 1.4; }
   select { font: inherit; background: #11181e; color: var(--txt); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
   table { width: 100%; border-collapse: collapse; }
   td, th { padding: 6px 6px; border-bottom: 1px solid var(--line); text-align: left; }
@@ -402,7 +411,8 @@
 
     <h3 class="sec" id="speedTitle">Velocidade de cada modo</h3>
     <table id="speedTable" class="speeds"><thead><tr><th>Modo</th><th>Horizontal (m/s)</th><th>Subida (m/s)</th><th>Descida (m/s)</th><th>Giro (°/s)</th></tr></thead><tbody></tbody></table>
-    <p><button id="bSpeedReset">Restaurar velocidades padrão</button></p>
+    <div class="warnline" id="speedWarn"></div>
+    <p><button id="bSpeedReset">Restaurar todas as velocidades do modelo</button></p>
     <div class="back"><button data-panel="pMain">← Voltar</button></div>
   </div>
 
@@ -499,6 +509,7 @@
 <script src="js/profiles.js"></script>
 <script src="js/menunav.js"></script>
 <script src="js/util.js"></script>
+<script src="js/sfx.js"></script>
 <script src="js/dust.js"></script>
 <script src="js/city.js"></script>
 <script src="js/farm.js"></script>

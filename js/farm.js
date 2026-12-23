@@ -67,6 +67,7 @@
     // pés leves (planos cruzados com desenho), iguais aos da fazenda nova
     const corn = window.Farm2 && Farm2.crossGeo ? new THREE.InstancedMesh(Farm2.crossGeo(1.3, 2.5), Farm2.cornMat(), pts.length) : new THREE.InstancedMesh(plant.build(), new THREE.MeshLambertMaterial({ vertexColors: true }), pts.length);
     pts.forEach(([x, z], i) => { const s = 0.8 + R() * 0.35; corn.setMatrixAt(i, mat(x, 0, z, R() * 6.28, s, s, s)); });
+    add({ type: 'box', minX: CORN.x0 + 0.3, maxX: CORN.x1 - 0.3, minY: 0, maxY: 2.1, minZ: CORN.z0 + 0.6, maxZ: CORN.z1 - 0.3, label: 'milharal', crop: true });
     corn.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3((CORN.x0 + CORN.x1) / 2, 1.2, (CORN.z0 + CORN.z1) / 2), Math.hypot(CORN.x1 - CORN.x0, CORN.z1 - CORN.z0) / 2 + 3); // recorte de tela pelo talhão
     scene.add(corn);
 
@@ -77,6 +78,7 @@
       rows.add(new THREE.CylinderGeometry(0.38, 0.38, L, 10, 1, true, Math.PI / 2, Math.PI), mat(x, 0.03, (ROWS.z0 + ROWS.z1) / 2, 0, 1, 1, 1, Math.PI / 2), R() < 0.5 ? 0x4f9a3a : 0x5fae44);
     }
     scene.add(rows.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    add({ type: 'box', minX: ROWS.x0 + 0.6, maxX: ROWS.x1 - 0.5, minY: 0, maxY: 0.4, minZ: ROWS.z0 + 1, maxZ: ROWS.z1 - 1, label: 'canteiro', crop: true });
 
     /* ---- pomar ---- */
     const fruits = [];
@@ -155,6 +157,7 @@
         const l = len * (b - a), cx = (ax + bx2) / 2, cz = (az + bz2) / 2;
         for (const y of [0.55, 1.05]) rails.add(new THREE.BoxGeometry(0.06, 0.1, l), mat(cx, y, cz, ang), 0xb79b74);
         add({ type: 'seg', ax, ay: 1.05, az, bx: bx2, by: 1.05, bz: bz2, r: 0.06, label: 'cerca' });
+        add({ type: 'seg', ax, ay: 0.55, az, bx: bx2, by: 0.55, bz: bz2, r: 0.06, label: 'cerca' });
       }
     };
     const rect = (b, gapSide) => {

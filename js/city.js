@@ -113,11 +113,13 @@
     // por baixo do beiral
     m.roof.quad([rx0, wallH + roofH - 0.02, z], [rx1, wallH + roofH - 0.02, z], [rx1, ey - 0.02, ez1], [rx0, ey - 0.02, ez1], null, 0x777777);
     m.roof.quad([rx1, wallH + roofH - 0.02, z], [rx0, wallH + roofH - 0.02, z], [rx0, ey - 0.02, ez0], [rx1, ey - 0.02, ez0], null, 0x777777);
+    let chimney = null;
     if (o.chimney !== false && R() < 0.45) {
       const cx = x0 + w * (0.2 + R() * 0.6), cz = z + (R() < 0.5 ? -1 : 1) * d * 0.2;
       m.roof.add(new THREE.CylinderGeometry(0.32, 0.36, 1.8, 14), mat(cx, wallH + roofH * 0.75, cz), 0x8d6e63);
+      chimney = { x: cx, z: cz, y0: wallH + roofH * 0.75 - 0.9, y1: wallH + roofH * 0.75 + 0.9 };
     }
-    const geo = { wallH, roofH, x0, x1, z0, z1, wallColor: wc, rx0, rx1, ez0, ez1, ey };
+    const geo = { wallH, roofH, x0, x1, z0, z1, wallColor: wc, rx0, rx1, ez0, ez1, ey, chimney };
     if (o.noWindows) return geo;
     // janelas e porta
     const winQ = (pts) => (R() < 0.35 ? m.winLit : m.win).quad(pts[0], pts[1], pts[2], pts[3], null, 0xffffff);
@@ -150,6 +152,23 @@
     add({ type: 'box', minX: h.x0, maxX: h.x1, minY: 0, maxY: h.wallH, minZ: h.z0, maxZ: h.z1, label });
     // telhado inclinado (dá para pousar em cima, na altura certa)
     add({ type: 'roof', x0: h.rx0, x1: h.rx1, z0: h.ez0, z1: h.ez1, zc: (h.z0 + h.z1) / 2, y0: h.ey, y1: h.wallH + h.roofH, label: 'telhado' });
+    if (h.chimney) add({ type: 'frustum', x: h.chimney.x, z: h.chimney.z, y0: h.chimney.y0, y1: h.chimney.y1, r0: 0.36, r1: 0.32, label: 'chaminé' });
+  }
+
+  /* Banco de praça de madeira com pés de ferro, apoiado no chão, com colisão.
+     ang = direção para onde a pessoa sentada olha (0 = norte); back = com encosto. */
+  function bench(m, add, x, z, ang, back) {
+    const dx = Math.cos(ang), dz = Math.sin(ang);      // ao longo do banco
+    const fx = Math.sin(ang), fz = -Math.cos(ang);     // para a frente (de onde se senta)
+    const ry = -ang;
+    m.add(new THREE.BoxGeometry(1.8, 0.06, 0.45), mat(x, 0.45, z, ry), 0x8d6e63);                       // assento
+    for (const s of [-0.75, 0.75]) {
+      m.add(new THREE.BoxGeometry(0.06, 0.42, 0.42), mat(x + dx * s, 0.21, z + dz * s, ry), 0x3b3f42);   // pés
+      if (back) m.add(new THREE.BoxGeometry(0.05, 0.5, 0.05), mat(x + dx * s - fx * 0.2, 0.7, z + dz * s - fz * 0.2, ry), 0x3b3f42);
+    }
+    if (back) m.add(new THREE.BoxGeometry(1.8, 0.32, 0.05), mat(x - fx * 0.22, 0.78, z - fz * 0.22, ry, 1, 1, 1, -0.12), 0x8d6e63);
+    add({ type: 'seg', ax: x - dx * 0.9, ay: 0.3, az: z - dz * 0.9, bx: x + dx * 0.9, by: 0.3, bz: z + dz * 0.9, r: 0.24, label: 'banco' });
+    if (back) add({ type: 'seg', ax: x - dx * 0.9 - fx * 0.2, ay: 0.75, az: z - dz * 0.9 - fz * 0.2, bx: x + dx * 0.9 - fx * 0.2, by: 0.75, bz: z + dz * 0.9 - fz * 0.2, r: 0.2, label: 'banco' });
   }
 
   function houseMaterials() {
@@ -298,10 +317,9 @@
     park.add(new THREE.SphereGeometry(0.9, 20, 12), mat(130, 2.4, -130, 0, 1, 0.5, 1), 0x8fc8ec);
     add({ type: 'frustum', x: 130, z: -130, y0: 0, y1: 0.7, r0: 4.4, r1: 4.2, flat: true, label: 'chafariz' });
     add({ type: 'frustum', x: 130, z: -130, y0: 0.7, y1: 2.8, r0: 0.9, r1: 0.9, label: 'chafariz' });
-    for (const a of [0, 1, 2, 3]) { // bancos
+    for (const a of [0, 1, 2, 3]) { // bancos virados para o chafariz
       const ang = a * Math.PI / 2 + Math.PI / 4, bx = 130 + Math.cos(ang) * 7.4, bz = -130 + Math.sin(ang) * 7.4;
-      park.add(new THREE.BoxGeometry(1.8, 0.12, 0.5), mat(bx, 0.45, bz, -ang + Math.PI / 2), 0x8d6e63);
-      park.add(new THREE.BoxGeometry(1.8, 0.5, 0.08), mat(bx + Math.cos(ang) * 0.25, 0.7, bz + Math.sin(ang) * 0.25, -ang + Math.PI / 2), 0x8d6e63);
+      bench(park, add, bx, bz, ang - Math.PI / 2, true);
       out.trees.push({ x: 130 + Math.cos(ang + 0.4) * 8.5, z: -130 + Math.sin(ang + 0.4) * 8.5, kind: 'round', trunkH: 2.2, top: 7, rad: 2.2 });
     }
     out.circles.push({ x: 130, z: -130, r: 5.8 });
@@ -426,5 +444,5 @@
     TOD.on(() => { winMat.emissiveIntensity = TOD.pick(0, 0.55, 1); });
     return winMat;
   }
-  window.City = { build, house, houseObstacles, houseMaterials, newHouseMergers, addHouseMeshes, windowMaterial, freeRanges, NB_X, NB_Z, TW_X, TW_Z, IN_X, IN_Z };
+  window.City = { build, house, houseObstacles, bench, houseMaterials, newHouseMergers, addHouseMeshes, windowMaterial, freeRanges, NB_X, NB_Z, TW_X, TW_Z, IN_X, IN_Z };
 })();

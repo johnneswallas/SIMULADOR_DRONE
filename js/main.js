@@ -104,7 +104,7 @@
   camera.add(pilotFig.hands);
   const fpvCam = new THREE.PerspectiveCamera(55, 320 / 150, 0.05, FAR * 0.6); // imagem da tela do celular
   // base de pouso portátil (onde você escolheu decolar)
-  const homePad = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32), new THREE.MeshBasicMaterial({ transparent: true, map: new THREE.CanvasTexture(U.canvas(128, 128, (g) => {
+  const homePad = new THREE.Mesh(new THREE.CircleGeometry(0.28, 32), new THREE.MeshBasicMaterial({ transparent: true, map: new THREE.CanvasTexture(U.canvas(128, 128, (g) => {
     g.fillStyle = '#f07a1a'; g.beginPath(); g.arc(64, 64, 63, 0, Math.PI * 2); g.fill();
     g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.arc(64, 64, 52, 0, Math.PI * 2); g.stroke();
     g.fillStyle = '#fff'; g.font = 'bold 64px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('H', 64, 68);
@@ -124,7 +124,7 @@
   let randomDir = Math.floor(Math.random() * 8) * 45;
   const env = {
     wind: Sim.createWind({ speed: settings.wind, dirFrom: 0, gust: settings.gust / 100 }),
-    obstacles: world.obstacles, collisions: settings.collisions, maxAlt: settings.maxAlt, rthAlt: settings.rthAlt, turbulence: settings.turb,
+    obstacles: world.obstacles, index: world.index, dynamic: world.dynamic, collisions: settings.collisions, maxAlt: settings.maxAlt, rthAlt: settings.rthAlt, turbulence: settings.turb,
     nav: nav.st,
   };
   function applySettings() {
@@ -151,7 +151,7 @@
   applySettings();
 
   let view = settings.view;
-  let gimbal = -10 * DEG, camYaw = drone.heading;
+  let gimbal = 0, camYaw = drone.heading; // o DJI liga com a câmera no horizonte
   let paused = true, started = false, crashWhy = '';
   const fired = {};
   const pending = { takeoff: false, rth: false, stop: false, csc: false };
@@ -188,7 +188,7 @@
     applySettings();
     env.wind.g.x = env.wind.g.y = env.wind.g.z = 0;
     NavEnv.reset(nav); env.nav = nav.st; poses.length = 0;
-    gimbal = -10 * DEG; camYaw = drone.heading; crashWhy = '';
+    gimbal = 0; camYaw = drone.heading; crashWhy = '';
     snapCamera();
   }
   function startExercise(t) {
@@ -290,9 +290,10 @@
       const ox = p.x, oy = p.y + 0.3, oz = p.z;
       const cxp = camera.position.x, cyp = camera.position.y, czp = camera.position.z;
       let free = 0.06;
+      const near = Sim.localObstacles(env, p, 8);
       for (let k = 1; k <= 14; k++) {
         const t = k / 14, q = { x: ox + (cxp - ox) * t, y: oy + (cyp - oy) * t, z: oz + (czp - oz) * t };
-        if (q.y < Sim.groundY(env.obstacles, q.x, q.z, q.y) + 0.15 || Sim.collide(env.obstacles, q, 0.3)) break;
+        if (q.y < Sim.groundY(near, q.x, q.z, q.y) + 0.15 || Sim.collide(near, q, 0.3)) break;
         free = t;
       }
       if (free < 1) camera.position.set(ox + (cxp - ox) * free, oy + (cyp - oy) * free, oz + (czp - oz) * free);
@@ -393,7 +394,7 @@
     if (senseT <= 0) { // o que está a até ~26 m (refaz 5 vezes por segundo)
       senseT = 0.2; nearList = [];
       const L = R + 3;
-      for (const o of env.obstacles) {
+      for (const o of Sim.localObstacles(env, p, L)) {
         if (o.bx0 !== undefined && (p.x < o.bx0 - L || p.x > o.bx1 + L || p.z < o.bz0 - L || p.z > o.bz1 + L || p.y > o.by1 + 14)) continue;
         if (o.type === 'floor' || o.label === 'argola') continue;
         nearList.push(o);
@@ -465,7 +466,7 @@
     let hold = null;
     if (!paused) {
       hold = handleActions(inp, dt);
-      env.obstacles = world.obstacles.concat(world.dynamic, Exercises.obstacles());
+      env.dynamic = world.dynamic.concat(Exercises.obstacles(), world.extraDynamic ? world.extraDynamic() : []);
       // no contra o relógio o sinal não cai (o desafio é a velocidade)
       NavEnv.update(nav, drone, { dt, tod: settings.tod, pilot: world.pilot, gps: settings.gpsReal, mag: settings.magReal,
         link: Exercises.type() === 'timed' ? 'perfect' : settings.linkReal, range: settings.range, lag: settings.vidLag });
@@ -554,6 +555,7 @@
       else if ((env.battery && drone.batt <= settings.battLow) || (drone.gps && drone.nav === 'atti') || drone.t.sat > 1.5 || drone.distLimited) alarm = 'warn';
     }
     Sound.update({ drone, listener: view === 'chase' ? camera.position : world.pilot, camera, settings, paused, model: Sim.MODELS[settings.model], alarm, obsDist: avoid.close, dt });
+    Sfx.update({ drone, listener: view === 'chase' ? camera.position : world.pilot, camera, settings, paused, dt });
     // bateria que precisa para voltar (barra de bateria no alto)
     let rthNeed = 10;
     if (env.battery) {
@@ -679,10 +681,63 @@
     3: 'Esquerda: frente/trás e lados · Direita: subir/descer e girar',
   };
   const refreshers = [];
+  /* Limites dos números. Nenhum tem teto: passar do real só mostra um aviso com o máximo real.
+     min/hard: o mínimo (e o máximo) que ainda faz sentido para o comando funcionar. */
+  const mdl = () => Sim.MODELS[settings.model];
+  const NUM = {
+    deadzone: { unit: '', min: 0, hard: 0.95, dec: 2 },
+    expo: { unit: '', min: 0, hard: 0.95, dec: 2 },
+    wind: { unit: 'm/s', min: 0, dec: 1, real: () => 12, why: () => 'os drones DJI aguentam vento de até 12 m/s' },
+    gust: { unit: '%', min: 0, real: () => 100 },
+    volume: { unit: '%', min: 0, real: () => 100, why: () => 'acima de 100% o som pode distorcer' },
+    battMin: { unit: 'min', min: 0, real: () => mdl().flightMin, why: () => 'a bateria do ' + mdl().short + ' dura até ' + mdl().flightMin + ' min' },
+    battLow: { unit: '%', min: 0, hard: 99 },
+    range: { unit: 'm', min: 50, real: () => mdl().rangeKm * 1000, why: () => 'o alcance do ' + mdl().short + ' é de até ' + mdl().rangeKm + ' km sem obstáculos' },
+    rthAlt: { unit: 'm', min: 2, real: () => 500, why: () => 'no DJI Fly a altura de volta vai até 500 m' },
+    maxAlt: { unit: 'm', min: 2, real: () => 500, why: () => 'no DJI Fly o limite de altura vai até 500 m' },
+    maxDist: { unit: 'm', min: 0, real: () => 8000, why: () => 'no DJI Fly o limite de distância vai até 8000 m' },
+  };
+  const same = (a, b) => (typeof a === 'number' || typeof b === 'number' ? Math.abs(+a - +b) < 1e-9 : a === b);
+  const fmtN = (v, dec) => (dec ? (+v).toFixed(dec) : String(Math.round(+v * 100) / 100)).replace('.', ',');
   function bind(id, key, fmt, parse) {
     const elx = $(id), out = $('o' + id.slice(1));
-    const isCheck = elx.type === 'checkbox';
-    const show = () => { if (out && fmt) out.textContent = fmt(settings[key]); if (id === 'sStick') $('smDesc').textContent = SM_DESC[settings.stickMode]; };
+    const isCheck = elx.type === 'checkbox', isRange = elx.type === 'range', lim = NUM[key];
+    const row = elx.closest('.row');
+    // caixa para digitar qualquer valor (ao lado do deslizante)
+    let box = null, warn = null;
+    if (isRange && lim) {
+      box = document.createElement('input');
+      box.type = 'number'; box.className = 'num'; box.step = elx.step; box.min = lim.min;
+      if (lim.hard != null) box.max = lim.hard;
+      const unit = document.createElement('span'); unit.className = 'unit'; unit.textContent = lim.unit;
+      elx.after(box, unit);
+      if (out) out.classList.add('fmt');
+      warn = document.createElement('div'); warn.className = 'warnline';
+      row.after(warn);
+      box.addEventListener('change', () => {
+        let v = parseFloat(String(box.value).replace(',', '.'));
+        if (!isFinite(v)) v = settings[key];
+        v = Math.max(lim.min, lim.hard != null ? Math.min(lim.hard, v) : v);
+        settings[key] = v; load(); saveSettings(); applySettings(); syncPreset();
+      });
+    }
+    // voltar este item ao padrão de fábrica
+    const rst = document.createElement('button');
+    rst.className = 'rst'; rst.type = 'button'; rst.textContent = '↺'; rst.title = 'Voltar ao padrão de fábrica';
+    row.appendChild(rst);
+    rst.addEventListener('click', () => { settings[key] = DEFAULTS[key]; load(); saveSettings(); applySettings(); syncPreset(); if (key === 'model') { buildSpeedTable(); refreshAll(); } });
+    const show = () => {
+      if (out && fmt) out.textContent = fmt(settings[key]);
+      if (id === 'sStick') $('smDesc').textContent = SM_DESC[settings.stickMode];
+      rst.classList.toggle('mod', !same(settings[key], DEFAULTS[key]));
+      if (box && document.activeElement !== box) box.value = +(+settings[key]).toFixed(lim.dec || 2);
+      if (warn) {
+        const r = lim.real ? lim.real() : null, v = +settings[key];
+        const over = r != null && v > r;
+        warn.textContent = over ? '⚠ Não é realista: ' + (lim.why ? lim.why() : 'o máximo real é ' + fmtN(r) + ' ' + lim.unit) + '.' : '';
+        warn.style.display = over ? 'block' : 'none';
+      }
+    };
     const load = () => { if (isCheck) elx.checked = !!settings[key]; else elx.value = settings[key]; show(); };
     load(); refreshers.push(load);
     elx.addEventListener(isCheck ? 'change' : 'input', () => {
@@ -745,28 +800,44 @@
   // qualidade: precisa recarregar para montar o cenário de novo
   $('sQuality').value = settings.quality;
   $('sQuality').addEventListener('change', () => { settings.quality = $('sQuality').value; saveSettings(); location.reload(); });
-  // velocidades de cada modo
-  const SPEED_KEYS = [['vH', 'Horizontal', 1, 20, 0.5], ['vUp', 'Subida', 0.5, 8, 0.5], ['vDown', 'Descida', 0.5, 6, 0.5], ['yawDeg', 'Giro (°/s)', 10, 250, 5]];
+  // velocidades de cada modo: sem teto; acima do real fica laranja e aparece o aviso com o máximo real
+  const SPEED_KEYS = [['vH', 'Horizontal', 0.5, 'm/s', 'velocidade horizontal'], ['vUp', 'Subida', 0.2, 'm/s', 'subida'], ['vDown', 'Descida', 0.2, 'm/s', 'descida'], ['yawDeg', 'Giro (°/s)', 5, '°/s', 'giro']];
   function speedVal(mode, key) {
     const s2 = speedsOf()[mode] || {};
     if (s2[key] > 0) return s2[key];
     const d = Sim.MODE_DEFAULTS[mode];
     return key === 'yawDeg' ? Math.round(d.yaw / DEG) : d[key];
   }
+  const speedDefault = (mode, key) => { const d = Sim.MODE_DEFAULTS[mode]; return key === 'yawDeg' ? Math.round(d.yaw / DEG) : d[key]; };
   function buildSpeedTable() {
     $('speedTitle').textContent = 'Velocidade de cada modo — ' + Sim.MODELS[settings.model].name;
     const tb = $('speedTable').querySelector('tbody');
-    tb.innerHTML = Sim.MODE_ORDER.map((md) => '<tr><td><b>' + Sim.MODE_DEFAULTS[md].name + '</b></td>' + SPEED_KEYS.map(([k, , mn, mx, st]) =>
-      '<td><input type="number" data-md="' + md + '" data-k="' + k + '" min="' + mn + '" max="' + mx + '" step="' + st + '" value="' + speedVal(md, k) + '"></td>').join('') + '</tr>').join('');
+    tb.innerHTML = Sim.MODE_ORDER.map((md) => '<tr><td><b>' + Sim.MODE_DEFAULTS[md].name + '</b></td>' + SPEED_KEYS.map(([k, , mn]) =>
+      '<td><span class="spd"><input type="number" data-md="' + md + '" data-k="' + k + '" min="' + mn + '" step="0.5" value="' + speedVal(md, k) + '">' +
+      '<button type="button" class="rst" data-rmd="' + md + '" data-rk="' + k + '" title="Voltar ao padrão de fábrica">↺</button></span></td>').join('') + '</tr>').join('');
     tb.querySelectorAll('input').forEach((el) => el.addEventListener('change', () => {
       const md = el.dataset.md, k = el.dataset.k, sk = SPEED_KEYS.find((q) => q[0] === k);
-      let v = parseFloat(el.value);
+      let v = parseFloat(String(el.value).replace(',', '.'));
       if (!(v > 0)) v = speedVal(md, k);
-      v = Math.max(sk[2], Math.min(sk[3], v));
-      el.value = v;
+      v = Math.max(sk[2], v);
       speedsOf()[md] = Object.assign({}, speedsOf()[md], { [k]: v });
-      saveSettings(); applySettings();
+      saveSettings(); applySettings(); buildSpeedTable();
     }));
+    tb.querySelectorAll('[data-rmd]').forEach((b) => b.addEventListener('click', () => {
+      const o = Object.assign({}, speedsOf()[b.dataset.rmd]); delete o[b.dataset.rk];
+      speedsOf()[b.dataset.rmd] = o; saveSettings(); applySettings(); buildSpeedTable();
+    }));
+    // destaque e avisos
+    const warns = [];
+    tb.querySelectorAll('input').forEach((el) => {
+      const md = el.dataset.md, k = el.dataset.k, v = speedVal(md, k), r = Sim.realMax(md, k), sk = SPEED_KEYS.find((q) => q[0] === k);
+      const btn = el.nextSibling;
+      btn.classList.toggle('mod', !same(v, speedDefault(md, k)));
+      el.classList.toggle('over', v > r);
+      if (v > r) warns.push(Sim.MODE_DEFAULTS[md].name + ', ' + sk[4] + ' ' + fmtN(v) + ' ' + sk[3] + ': o máximo real é ' + fmtN(r) + ' ' + sk[3]);
+    });
+    $('speedWarn').innerHTML = warns.length ? '⚠ Não é realista (o ' + Sim.MODELS[settings.model].short + ' de verdade não chega nisso):<br>' + warns.join('<br>') : '';
+    $('speedWarn').style.display = warns.length ? 'block' : 'none';
   }
   buildSpeedTable();
   $('bSpeedReset').addEventListener('click', () => { settings.speedsBy[settings.model] = {}; saveSettings(); applySettings(); buildSpeedTable(); });

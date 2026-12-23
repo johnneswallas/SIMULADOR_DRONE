@@ -284,6 +284,13 @@
           let nx = a.x + Math.sin(a.h) * sp * dt, nz = a.z - Math.cos(a.h) * sp * dt;
           if (nx < area.x0 || nx > area.x1) { a.fh = headingOf(-Math.sin(a.h), -Math.cos(a.h)); a.h = a.fh; nx = a.x; }
           if (nz < area.z0 || nz > area.z1) { a.fh = headingOf(Math.sin(a.h), Math.cos(a.h)); a.h = a.fh; nz = a.z; }
+          // não atravessa coluna, cocho, parede nem cerca: vira para outro lado e escolhe outro destino
+          const fr = spec.body || 0.5, lx = nx + Math.sin(a.h) * fr, lz = nz - Math.cos(a.h) * fr;
+          if (U.blocked(lx, lz, spec.bodyY || 0.6, fr * 0.6) && !U.blocked(a.x, a.z, spec.bodyY || 0.6, fr * 0.4)) {
+            nx = a.x; nz = a.z;
+            a.fh = a.h + Math.PI * (0.6 + R() * 0.8); a.h = angTo(a.h, a.fh, 0.5);
+            if (a.state === 'walk') pick(a);
+          }
           a.x = nx; a.z = nz; a.phase += dt * sp * spec.stride;
           if (a.state === 'flee' && spec.dust && Math.random() < dt * spec.dust) Dust.emit(a.x, 0.1, a.z, 1, { size: 0.35, grow: 1.5, spread: 0.3, up: 0.3, life: 1.2, alpha: 0.3, color: 0xa8916a });
         }
@@ -324,7 +331,7 @@
     for (const sx of [-0.2, 0.2]) { cowHead.add(SPH, mat(sx, 0.12, 0.08, 0, 0.1, 0.04, 0.06), 0xffffff); cowHead.add(CONE, mat(sx * 0.6, 0.22, 0.05, 0, 0.035, 0.16, 0.035, 0, -sx * 3), 0xe8e0c8); }
     const neck = new THREE.CylinderGeometry(0.17, 0.22, 0.7, 8); neck.rotateX(-Math.PI / 2 + 0.5);
     const cow = {
-      label: 'boi', scare: 8, walk: 0.8, run: 3.2, turn: 1.4, stride: 5, swing: 0.45, idle: [6, 12], k: [0.9, 1.08], dust: 8,
+      label: 'boi', body: 1.2, bodyY: 0.9, scare: 8, walk: 0.8, run: 3.2, turn: 1.4, stride: 5, swing: 0.45, idle: [6, 12], k: [0.9, 1.08], dust: 8,
       colors: [0xffffff, 0xa8693a, 0x3a3a3a, 0xf2e6d0, 0xa8693a],
       obstacle: [{ y: 1.05, r: 0.62, off: 0.5 }, { y: 1.05, r: 0.62, off: -0.5 }],
       parts: [
@@ -344,7 +351,7 @@
     pigHead.add(CYL, mat(0, -0.03, -0.24, 0, 0.085, 0.09, 0.075, Math.PI / 2), 0xe58e86);
     for (const sx of [-0.1, 0.1]) pigHead.add(CONE, mat(sx, 0.17, 0.02, 0, 0.06, 0.13, 0.03, -0.4, sx * 4), 0xffffff);
     const pig = {
-      label: 'porco', scare: 7, walk: 0.6, run: 2.6, turn: 2, stride: 9, swing: 0.6, idle: [4, 9], k: [0.85, 1.1], dust: 6,
+      label: 'porco', body: 0.6, bodyY: 0.45, scare: 7, walk: 0.6, run: 2.6, turn: 2, stride: 9, swing: 0.6, idle: [4, 9], k: [0.85, 1.1], dust: 6,
       colors: [0xf3b0a8, 0xf0a59c, 0xf7c4bc, 0xe9a092, 0x5a4a44],
       obstacle: [{ y: 0.5, r: 0.42, off: 0 }],
       parts: [
@@ -363,7 +370,7 @@
     henHead.add(CONE, mat(0, -0.01, -0.08, 0, 0.025, 0.08, 0.025, -Math.PI / 2), 0xf2a33a);
     henHead.add(SPH, mat(0, 0.06, 0, 0, 0.018, 0.035, 0.045), 0xd8262a);
     const hen = {
-      label: 'galinha', scare: 6, walk: 0.5, run: 2.2, turn: 4, stride: 26, swing: 0.6, idle: [1, 3], k: [0.9, 1.1], peck: true, dust: 3,
+      label: 'galinha', body: 0.2, bodyY: 0.3, scare: 6, walk: 0.5, run: 2.2, turn: 4, stride: 26, swing: 0.6, idle: [1, 3], k: [0.9, 1.1], peck: true, dust: 3,
       colors: [0xffffff, 0xa0522d, 0x3a3a3a, 0xd2a24c, 0xf5f0e6, 0x8b4513],
       parts: [
         { geo: SPH, mat: white(), x: 0, y: 0.3, z: 0, sx: 0.13, sy: 0.13, sz: 0.18, rx: -0.15, tint: true },
@@ -433,6 +440,7 @@
     const soy = new Merger();
     for (let x = SOY.x0 + 0.6; x < SOY.x1 - 0.4; x += 0.9) soy.add(new THREE.CylinderGeometry(0.34, 0.34, SOY.z1 - SOY.z0 - 1.5, 8, 1, true, Math.PI / 2, Math.PI), mat(x, 0.03, (SOY.z0 + SOY.z1) / 2, 0, 1, 1.25, 1, Math.PI / 2), R() < 0.5 ? 0x4a8a2c : 0x55982f);
     scene.add(soy.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    add({ type: 'box', minX: SOY.x0 + 0.2, maxX: SOY.x1 - 0.1, minY: 0, maxY: 0.42, minZ: SOY.z0 + 0.7, maxZ: SOY.z1 - 0.7, label: 'soja', crop: true });
     // trigo: a colheitadeira corta (some) o que passa debaixo da plataforma
     const wsp = 1.0 * cs, wCols = Math.floor((WHEAT.x1 - WHEAT.x0) / wsp), wRows = Math.floor((WHEAT.z1 - WHEAT.z0) / wsp);
     const wpts = [];
@@ -613,6 +621,7 @@
       add({ type: 'box', minX: x - w / 2, maxX: x + w / 2, minY: 0, maxY: 0.6, minZ: z - d / 2, maxZ: z + d / 2, label: 'cocho' });
     }
     for (let k = 0; k < 8; k++) shelterM.add(BOX, mat(105.5 + k * 3, 0.9, 334.9, 0, 2.6, 0.9, 0.9), 0xb08a5a); // ninhos
+    for (let k = 0; k <= 8; k++) shelterM.add(BOX, mat(104.2 + k * 3, 0.225, 334.9, 0, 0.12, 0.45, 0.8), 0x7a5c3a); // pés dos ninhos
     add({ type: 'box', minX: 104, maxX: 128.5, minY: 0, maxY: 1.35, minZ: 334.4, maxZ: 335.4, label: 'ninhos' });
     scene.add(shelterM.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
     const fence = (x0, z0, x1, z1, h, gap) => {
@@ -623,6 +632,7 @@
         const ax = x0 + (x1 - x0) * a, az = z0 + (z1 - z0) * a, bx = x0 + (x1 - x0) * b, bz = z0 + (z1 - z0) * b;
         for (const y of h > 1.2 ? [0.4, 0.9, 1.4] : [0.45, h]) railM.add(BOX, mat((ax + bx) / 2, y, (az + bz) / 2, ang, 0.06, 0.08, len * (b - a)), 0xb79b74);
         add({ type: 'seg', ax, ay: h, az, bx, by: h, bz, r: 0.06, label: 'cerca' });
+        for (const y of h > 1.2 ? [0.4, 0.9] : [0.45]) add({ type: 'seg', ax, ay: y, az, bx, by: y, bz, r: 0.06, label: 'cerca' });
       }
     };
     const pen = (p, gap) => {
@@ -653,26 +663,30 @@
     for (let i = 0; i < wpts.length; i++) if (wpts[i][1] < WHEAT.z0 + START_LANE * LANE_W) { wCut[i] = 1; wheat.setMatrixAt(i, ZERO); }
     wheat.instanceMatrix.needsUpdate = true;
     let cHalf = cS < cPath.total / 2;
-    const cm = { h: 0, init: false, body: { type: 'box', label: 'colheitadeira' }, head: { type: 'box', label: 'plataforma da colheitadeira' } };
+    const cm = { h: 0, init: false, body: { type: 'box', label: 'colheitadeira' }, head: { type: 'box', label: 'plataforma da colheitadeira' }, x: 0, z: 0, y: 2.5, v: 1.5, working: true };
+    Sfx.source('harvester', cm);
     dynamic.push(cm.body, cm.head);
 
     const tractor = machineMesh(scene, (m) => tractorGeo(m, null, 0xc0392b, true));
     const tPts = []; let flip = false;
     for (let z = PLOW.z0 + 4; z <= PLOW.z1 - 3; z += 6) { tPts.push(flip ? [PLOW.x1 - 5, z] : [PLOW.x0 + 5, z], flip ? [PLOW.x0 + 5, z] : [PLOW.x1 - 5, z]); flip = !flip; }
     const tPath = lanePath(tPts, 0.001);
-    const tm = { s: R() * tPath.total, h: 0, init: false, box: { type: 'box', label: 'trator' } };
+    const tm = { s: R() * tPath.total, h: 0, init: false, box: { type: 'box', label: 'trator' }, x: 0, z: 0, y: 1.5, v: 2.4 };
+    Sfx.source('tractor', tm);
     dynamic.push(tm.box);
 
     const sprayer = machineMesh(scene, (m) => sprayerGeo(m, null, false));
     const sPts = [];
     for (let i = 0, x = SOY.x0 + 12; x <= SOY.x1 - 2; x += 24, i++) sPts.push(i % 2 ? [x, SOY.z1 - 4] : [x, SOY.z0 + 4], i % 2 ? [x, SOY.z0 + 4] : [x, SOY.z1 - 4]);
     const sPath = lanePath(sPts, 0.001);
-    const sm = { s: R() * sPath.total, h: 0, init: false, body: { type: 'box', label: 'pulverizador' }, boom: { type: 'box', label: 'barra do pulverizador' } };
+    const sm = { s: R() * sPath.total, h: 0, init: false, body: { type: 'box', label: 'pulverizador' }, boom: { type: 'box', label: 'barra do pulverizador' }, x: 0, z: 0, y: 1.8, v: 3.2 };
+    Sfx.source('tractor', sm);
     dynamic.push(sm.body, sm.boom);
 
     const pickup = machineMesh(scene, (m) => pickupGeo(m, null, 0xe8e4da));
     const pPath = lanePath([[55, 238], [55, 322], [-60, 322], [-60, 632]], 1.6);
-    const pm = { s: R() * pPath.total, h: 0, init: false, box: { type: 'box', label: 'caminhonete' } };
+    const pm = { s: R() * pPath.total, h: 0, init: false, box: { type: 'box', label: 'caminhonete' }, x: 0, z: 0, y: 0.8, v: 7 };
+    Sfx.source('pickup', pm);
     dynamic.push(pm.box);
 
     // caminhão esperando os grãos
@@ -715,7 +729,7 @@
       if (half !== cHalf) { cHalf = half; regrow(); }
       const cp = along(cPath, cS);
       cm.h = cm.init ? angTo(cm.h, cp.h, Math.min(1, dt * 1.6)) : cp.h; cm.init = true;
-      combine.position.set(cp.x, 0, cp.z); combine.rotation.y = -cm.h;
+      combine.position.set(cp.x, 0, cp.z); combine.rotation.y = -cm.h; cm.x = cp.x; cm.z = cp.z;
       reel.rotation.x -= dt * 2.2;
       const fx = Math.sin(cm.h), fz = -Math.cos(cm.h);
       const inField = cp.x > WHEAT.x0 - 1 && cp.x < WHEAT.x1 + 1;
@@ -731,7 +745,7 @@
       tm.s += 2.4 * dt;
       const tp = along(tPath, tm.s);
       tm.h = tm.init ? angTo(tm.h, tp.h, Math.min(1, dt * 2.2)) : tp.h; tm.init = true;
-      tractor.position.set(tp.x, 0, tp.z); tractor.rotation.y = -tm.h;
+      tractor.position.set(tp.x, 0, tp.z); tractor.rotation.y = -tm.h; tm.x = tp.x; tm.z = tp.z;
       aabb(tm.box, tp.x, tp.z, tm.h, 2.6, 1.4, 0, 3.0, -0.6);
       Dust.emit(tp.x - Math.sin(tm.h) * 3.3, 0.3, tp.z + Math.cos(tm.h) * 3.3, 12 * QF * dt, { size: 0.7, grow: 2.2, spread: 1.2, up: 0.6, life: 3, alpha: 0.32, color: 0x9a7a52 });
 
@@ -739,7 +753,7 @@
       sm.s += 3.2 * dt;
       const sp = along(sPath, sm.s);
       sm.h = sm.init ? angTo(sm.h, sp.h, Math.min(1, dt * 1.8)) : sp.h; sm.init = true;
-      sprayer.position.set(sp.x, 0, sp.z); sprayer.rotation.y = -sm.h;
+      sprayer.position.set(sp.x, 0, sp.z); sprayer.rotation.y = -sm.h; sm.x = sp.x; sm.z = sp.z;
       aabb(sm.body, sp.x, sp.z, sm.h, 2.9, 1.8, 0, 4.0, 0); aabb(sm.boom, sp.x, sp.z, sm.h, 0.2, 12, 1.0, 1.9, -2.9);
       const sfx = Math.sin(sm.h), sfz = -Math.cos(sm.h);
       if (sp.z > SOY.z0 + 2 && sp.z < SOY.z1 - 2) for (let j = 0; j < 2; j++) {
@@ -751,7 +765,7 @@
       pm.s += 7 * dt;
       const pp = along(pPath, pm.s);
       pm.h = pm.init ? angTo(pm.h, pp.h, Math.min(1, dt * 5)) : pp.h; pm.init = true;
-      pickup.position.set(pp.x, 0, pp.z); pickup.rotation.y = -pm.h;
+      pickup.position.set(pp.x, 0, pp.z); pickup.rotation.y = -pm.h; pm.x = pp.x; pm.z = pp.z;
       aabb(pm.box, pp.x, pp.z, pm.h, 2.7, 1.0, 0, 1.9, 0);
       Dust.emit(pp.x - Math.sin(pm.h) * 2.8, 0.4, pp.z + Math.cos(pm.h) * 2.8, 22 * QF * dt, { size: 0.9, grow: 2.4, spread: 0.8, up: 0.7, life: 3.5, alpha: 0.33, color: 0xb39a74 });
 
