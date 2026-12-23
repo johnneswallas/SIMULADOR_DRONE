@@ -6,9 +6,10 @@
   const DEG = Math.PI / 180;
   let K2 = 0.022;        // arrasto quadrático (1/m) — depende do modelo
   let K1 = 0.05;         // arrasto linear (1/s)
-  const TMAX0 = 2.2 * G; // empuxo máximo real (m/s²)
+  let TMAX0 = 2.2 * G;   // empuxo máximo real (m/s²), com o drone vazio; muda com o modelo
   let TMAX = TMAX0;      // sobe sozinho se o piloto pedir velocidades acima das reais (ajustes sem limite)
-  const RADIUS = 0.2;    // raio de colisão (pontas das hélices)
+  let RADIUS = 0.2;      // raio de colisão (pontas das hélices); muda com o modelo
+  let MR = 1;            // massa agora / massa vazio (drone agrícola com o tanque cheio pesa 1,77×)
   const BODY_H = 0.06;   // altura do centro acima dos pés
 
   // comportamento de cada modo; acc/brk = aceleração e freada máximas (m/s²), vAcc = vertical
@@ -30,6 +31,17 @@
     // FPV de ataque: a física dele é a do fpv.js (acro); estes números só servem às partes comuns da tela
     fpv7:  { name: 'FPV 7" de ataque (~2,8 kg com ogiva)', short: 'FPV 7"', fpv: true, K2: 0.006, K1: 0.03, agil: 1, flightMin: 14, rangeKm: 4, hz: 300, tiltS: 45, brkS: 8, rthV: 20,
       modes: { cine: [5, 3, 3, 30], normal: [15, 6, 6, 75], sport: [30, 10, 10, 150] } },
+    // cinewhoop com dutos nas hélices: pequeno, ágil, para voar perto e por dentro das coisas
+    avata: { name: 'DJI Avata 2 (377 g, hélices com dutos)', short: 'Avata 2', K2: 0.0235, K1: 0.06, agil: 0.8, flightMin: 23, rangeKm: 13, hz: 420, tiltS: 35, brkS: 6, rthV: 10, rad: 0.12, kind: 'duct', cam: [0.1, 0.035],
+      modes: { cine: [3, 2, 2, 40], normal: [8, 6, 6, 90], sport: [16, 9, 6, 180] } },
+    // drone industrial de inspeção: grande, pesado, aguenta vento de 12 m/s e voa 55 min
+    m350:  { name: 'DJI Matrice 350 RTK (6,5 kg)', short: 'Matrice 350', K2: 0.0098, K1: 0.02, agil: 1.6, flightMin: 55, rangeKm: 20, hz: 95, tiltS: 30, brkS: 12, rthV: 16, rad: 0.7, tmax: 2.0, kind: 'matrice', cam: [0.22, 0.28],
+      hull: [[0, 0.5, 0, 0.35], [-0.32, 0.52, -0.32, 0.28], [0.32, 0.52, -0.32, 0.28], [-0.32, 0.52, 0.32, 0.28], [0.32, 0.52, 0.32, 0.28]],
+      modes: { cine: [5, 3, 3, 30], normal: [15, 6, 5, 60], sport: [23, 6, 5, 100] } },
+    // pulverizador agrícola: 52 kg vazio + 40 kg de calda. O tanque esvazia pulverizando e o drone fica mais leve
+    agras: { name: 'DJI Agras T50 (52 kg + tanque de 40 L)', short: 'Agras T50', K2: 0.043, K1: 0.03, agil: 2.2, flightMin: 18, rangeKm: 2, hz: 48, tiltS: 25, brkS: 5, rthV: 8, rad: 1.75, tmax: 2.4, m0: 52, tank: 40, flow: 16, kind: 'agras', cam: [0.6, 1.0],
+      hull: [[0, 1.0, 0, 0.55], [-0.78, 1.25, -0.78, 0.72], [0.78, 1.25, -0.78, 0.72], [-0.78, 1.25, 0.78, 0.72], [0.78, 1.25, 0.78, 0.72]],
+      modes: { cine: [3, 2, 2, 30], normal: [7, 4, 3, 60], sport: [10, 6, 3, 90] } },
   };
   const MODE_ORDER = ['cine', 'normal', 'sport'];
   const MODES = {}, MODE_DEFAULTS = {};
@@ -37,7 +49,7 @@
   function setModel(name) {
     model = MODELS[name] ? name : 'mini';
     const md = MODELS[model];
-    K2 = md.K2; K1 = md.K1;
+    K2 = md.K2; K1 = md.K1; RADIUS = md.rad || 0.2; TMAX0 = (md.tmax || 2.2) * G;
     for (const k of MODE_ORDER) {
       const b = BASE[k], s = md.modes[k];
       MODE_DEFAULTS[k] = Object.assign({}, b, { vH: s[0], vUp: s[1], vDown: s[2], yaw: s[3] * DEG, tauA: b.tauA * md.agil, yawTau: b.yawTau * md.agil });
@@ -393,7 +405,7 @@
       home: { x: home.x, y: home.y, z: home.z },
       pos: { x: home.x, y: home.y, z: home.z },
       vel: { x: 0, y: 0, z: 0 },
-      dmg: 0, kill: null, hits: 0, // tiros levados (zona de guerra)
+      dmg: 0, kill: null, hits: 0, load: null, spray: false, // tiros levados (zona de guerra)
       heading: home.heading || 0, yawRate: 0,
       up: { x: 0, y: 1, z: 0 }, thrust: 0, rotor: 0,
       state: 'off', rthPhase: null,
@@ -451,6 +463,13 @@
   */
   function step(d, dt, input, env) {
     const m = MODES[d.mode];
+    const md = MODELS[model];
+    if (d.load == null) d.load = md.tank || 0;
+    MR = md.m0 ? (md.m0 + d.load) / md.m0 : 1;
+    if (d.spray) { // pulverizando: a vazão sai do tanque (só no ar)
+      if (d.load <= 0 || !md.tank) { d.spray = false; d.load = Math.max(0, d.load); if (md.tank) emit(d, 'warn', 'Tanque vazio: volte para reabastecer'); }
+      else if (d.state === 'flying' || d.state === 'rth') d.load = Math.max(0, d.load - md.flow / 60 * dt);
+    }
     const firm = env.grip === 'firm';
     const tiltE = firm ? Math.max(m.tilt, Math.min(55 * DEG, m.tilt + 12 * DEG)) : m.tilt; // inclinação usada
     const obstacles = localObstacles(env, d.pos, 24); // 24 m: cobre a turbulência (15 m) e a velocidade do passo
@@ -693,7 +712,7 @@
       if (d.onGround && vzT <= 0) d.iz = Math.min(d.iz, 0) * 0.9;
     }
     const sp3 = len3(d.vel);
-    const Fy = G + az + (K2 * sp3 + K1) * d.vel.y;
+    const Fy = G + az + (K2 * sp3 + K1) / MR * d.vel.y;
 
     // horizontal (força específica)
     let ahx = 0, ahz = 0;
@@ -702,8 +721,8 @@
     if (inFlight && useVel) {
       const ex = vtx - d.vel.x, ez2 = vtz - d.vel.z;
       const sph = len2(d.vel.x, d.vel.z);
-      let cx = ex * m.kv + d.ih.x + (K2 * sph + K1) * d.vel.x + d.aff.x;
-      let cz = ez2 * m.kv + d.ih.z + (K2 * sph + K1) * d.vel.z + d.aff.z;
+      let cx = ex * m.kv + d.ih.x + (K2 * sph + K1) / MR * d.vel.x + d.aff.x;
+      let cz = ez2 * m.kv + d.ih.z + (K2 * sph + K1) / MR * d.vel.z + d.aff.z;
       const l = len2(cx, cz);
       if (l > maxH) { cx *= maxH / l; cz *= maxH / l; d.saturated = true; }
       if (!d.saturated && !d.onGround && Math.abs(d.aff.x) + Math.abs(d.aff.z) < 0.05) { // integra só com o pedido parado (vento)
@@ -736,7 +755,7 @@
     if (inFlight) {
       const L = Math.sqrt(ahx * ahx + Fy * Fy + ahz * ahz);
       if (L > 1e-6 && Fy > 0) { tx = ahx / L; ty = Fy / L; tz = ahz / L; }
-      Tdes = clamp(Fy > 0 ? L : 0, 0, TMAX * (1 - 0.4 * (d.dmg || 0)));
+      Tdes = clamp(Fy > 0 ? L : 0, 0, TMAX / MR * (1 - 0.4 * (d.dmg || 0)));
       if (d.dmg) { // hélice/motor atingido: perde empuxo e treme
         const w = d.dmg * 0.18;
         tx += (Math.random() - 0.5) * w; tz += (Math.random() - 0.5) * w;
@@ -759,7 +778,7 @@
     // ---- dinâmica
     const vax = d.vel.x - wind.x, vay = d.vel.y - wind.y, vaz = d.vel.z - wind.z;
     const va = Math.sqrt(vax * vax + vay * vay + vaz * vaz);
-    const dk = K2 * va + K1;
+    const dk = (K2 * va + K1) / MR;
     let accx = d.thrust * d.up.x - dk * vax;
     let accy = d.thrust * d.up.y - G - dk * vay;
     let accz = d.thrust * d.up.z - dk * vaz;
@@ -821,8 +840,7 @@
   function obstacleContact(d, dt, obstacles, env) {
     if (env.collisions === 'off') return;
     d.t.touch = Math.max(0, d.t.touch - dt);
-    const c = { x: d.pos.x, y: d.pos.y + BODY_H, z: d.pos.z };
-    const h = collide(obstacles, c, RADIUS);
+    const h = hullHit(d, obstacles);
     if (!h) return;
     const vn = d.vel.x * h.nx + d.vel.y * h.ny + d.vel.z * h.nz; // < 0 = indo contra
     d.pos.x += h.nx * h.depth; d.pos.y += h.ny * h.depth; d.pos.z += h.nz * h.depth;
@@ -832,12 +850,27 @@
     if (d.t.touch <= 0) { emit(d, 'collision', 'Encostou em ' + what); d.t.touch = 0.8; }
   }
 
+  // drones grandes: várias esferas (corpo e cada hélice), giradas com o rumo; devolve a batida mais funda
+  function hullHit(d, obstacles) {
+    const hull = MODELS[model].hull;
+    if (!hull) return collide(obstacles, { x: d.pos.x, y: d.pos.y + BODY_H, z: d.pos.z }, RADIUS);
+    const cs = Math.cos(d.heading), sn = Math.sin(d.heading);
+    let best = null;
+    for (const s of hull) {
+      const c = { x: d.pos.x + s[0] * cs - s[2] * sn, y: d.pos.y + s[1], z: d.pos.z + s[0] * sn + s[2] * cs };
+      const h = collide(obstacles, c, s[3]);
+      if (h && (!best || h.depth > best.depth)) best = h;
+    }
+    return best;
+  }
+
   /* bat: { capS (s de voo pairado com carga cheia), low (%), smartRth (bool) } ou null (bateria infinita) */
   let envRef = {};
   function battery(d, dt, bat, navMode, m) {
     if (!bat) { d.batt = 100; return; }
     if (d.state === 'off' || d.state === 'crashed') return;
-    const eff = d.state === 'idle' ? 0.2 : Math.pow(Math.max(0.4, d.thrust / G), 1.5);
+    // potência ∝ (força de empuxo)^1,5: com o tanque cheio gasta mais
+    const eff = d.state === 'idle' ? 0.2 : Math.pow(Math.max(0.4, d.thrust / G) * MR, 1.5);
     d.batt = Math.max(0, d.batt - 100 / bat.capS * eff * dt);
     const air = d.state === 'flying' || d.state === 'takeoff' || d.state === 'rth' || d.state === 'landing';
     if (!air) return;
@@ -876,8 +909,7 @@
     const dk = K2 * Math.sqrt(vax * vax + vay * vay + vaz * vaz) + K1;
     d.vel.x -= dk * vax * dt; d.vel.y += (-G - dk * vay) * dt; d.vel.z -= dk * vaz * dt;
     d.pos.x += d.vel.x * dt; d.pos.y += d.vel.y * dt; d.pos.z += d.vel.z * dt;
-    const c = { x: d.pos.x, y: d.pos.y + BODY_H, z: d.pos.z };
-    const h = collide(obstacles, c, RADIUS);
+    const h = hullHit(d, obstacles);
     if (h) {
       d.pos.x += h.nx * h.depth; d.pos.y += h.ny * h.depth; d.pos.z += h.nz * h.depth;
       const vn = d.vel.x * h.nx + d.vel.y * h.ny + d.vel.z * h.nz;
@@ -894,7 +926,7 @@
   }
 
   const Sim = {
-    G, DEG, MODES, MODE_ORDER, MODE_DEFAULTS, MODELS, setSpeeds, setModel, capacity, realMax, RADIUS, BODY_H, roofH, startRth,
+    G, DEG, MODES, MODE_ORDER, MODE_DEFAULTS, MODELS, setSpeeds, setModel, capacity, realMax, get RADIUS() { return RADIUS; }, get MR() { return MR; }, BODY_H, roofH, startRth,
     get K1() { return K1; }, get K2() { return K2; }, get model() { return model; }, get TMAX() { return TMAX; },
     clamp, angDiff,
     createWind, windStep, windAt, windBase,

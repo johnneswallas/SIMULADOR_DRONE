@@ -256,6 +256,7 @@ body.craft-fpv.vfpv #vnoise { display: block; }
 body.craft-fpv #hud .top, body.craft-fpv #hud .dside, body.craft-fpv #navd, body.craft-fpv #camInfo, body.craft-fpv #gimbal, body.craft-fpv #hBattBar { display: none !important; }
 body.craft-fpv.vfpv #view { filter: saturate(.8) contrast(1.08) brightness(1.03); }
 .fpvset { display: none; } body.craft-fpv .fpvset, body.model-fpv .fpvset { display: block; }
+#tankInfo { position: fixed; left: 50%; top: 52px; transform: translateX(-50%); background: rgba(0,0,0,.5); color: #fff; padding: 4px 12px; border-radius: 8px; font: 600 14px system-ui, sans-serif; pointer-events: none; z-index: 5; }
 </style>
 </head>
 <body>
@@ -308,6 +309,7 @@ body.craft-fpv.vfpv #view { filter: saturate(.8) contrast(1.08) brightness(1.03)
   <div id="crash"><h2>O DRONE CAIU</h2><div id="crashWhy"></div><p>Aperte <b>Recomeçar</b> (botão Select/Back ou tecla Backspace)</p></div>
 </div>
 <div id="flash"></div>
+ <div id="tankInfo" style="display:none"></div>
 <canvas id="vnoise" width="320" height="240"></canvas>
 <div id="osd"><pre class="tl"></pre><pre class="tr"></pre><pre class="bl"></pre><pre class="br"></pre><div class="cross">+</div><div class="warn"></div></div>
 
@@ -354,7 +356,7 @@ body.craft-fpv.vfpv #view { filter: saturate(.8) contrast(1.08) brightness(1.03)
     <h2>Ajustes</h2>
     <h3 class="sec">Drone e comandos</h3>
     <div class="row"><label>Drone<small>Velocidades, inclinação, freada, bateria e vento pelos dados da DJI de cada modelo; muda também o som</small></label>
-      <select id="sModel"><option value="mini">DJI Mini 5 Pro (249 g)</option><option value="air">DJI Air 3S (724 g)</option><option value="mavic">DJI Mavic 4 Pro (1063 g)</option><option value="fpv7">FPV 7" de ataque (acro, sem GPS)</option></select></div>
+      <select id="sModel"><option value="mini">DJI Mini 5 Pro (249 g)</option><option value="air">DJI Air 3S (724 g)</option><option value="mavic">DJI Mavic 4 Pro (1063 g)</option><option value="avata">DJI Avata 2 (377 g, com dutos)</option><option value="m350">DJI Matrice 350 RTK (6,5 kg, inspeção)</option><option value="agras">DJI Agras T50 (agrícola, 52–92 kg)</option><option value="fpv7">FPV 7" de ataque (acro, sem GPS)</option></select></div>
     <div class="row"><label>Aderência<small>Realista: freia e vira como o drone de verdade (sem pneu, só inclinando). Firme: freia e vira mais rápido que o real, para treinar os comandos</small></label>
       <select id="sGrip"><option value="real">Realista</option><option value="firm">Firme</option></select></div>
     <div class="row"><label>Modo das alavancas<small id="smDesc"></small></label>
@@ -570,6 +572,7 @@ body.craft-fpv.vfpv #view { filter: saturate(.8) contrast(1.08) brightness(1.03)
 <script src="js/world.js"></script>
 <script src="js/filming.js"></script>
 <script src="js/fpv.js"></script>
+<script src="js/craft.js"></script>
 <script src="js/exercises.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/pilotfig.js"></script>

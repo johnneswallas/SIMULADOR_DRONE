@@ -33,6 +33,7 @@ Os programas prontos (`SimuladorDrone.exe` e `SimuladorDrone.apk`) estão nas **
   - `js/farm.js`: a fazenda.
   - `js/park.js`: o parque de filmagem a oeste do campo de treino.
   - `js/war.js`: a zona de guerra (trincheiras, bunkers, veículos, soldados, tiros).
+  - `js/craft.js`: os modelos 3D do Avata 2, Matrice 350 e Agras T50.
   - `js/fpv.js`: o drone FPV de ataque (física acro, bateria, enlace, OSD, modelo 3D).
 - `js/life.js`: carros, caminhões, pessoas, vacas, galinhas e trator.
 - `js/exercises.js`: exercícios, incluindo o Campo de treinamento e o Contra o relógio. No Contra o relógio o sinal não cai.
@@ -202,6 +203,16 @@ Etapa 4, drone FPV de ataque (`js/fpv.js`). É o 7" usado em massa na guerra da 
   | Velocidade máxima | ~110 km/h com ogiva, ~120 km/h sem |
   | Flip | 360° em 0,73 s |
   | Ataque | detona no motor do tanque |
+
+Etapa 5, mais drones (`js/craft.js` tem os modelos 3D; a física fica no `sim.js`). Cada drone tem velocidades, inércia, empuxo, raio de colisão, câmera e som próprios:
+- **DJI Avata 2** (377 g): cinewhoop com dutos, pequeno e ágil (8/16 m/s), 23 min.
+- **DJI Matrice 350 RTK** (6,5 kg): drone de inspeção grande (até 23 m/s), 55 min. A colisão é pelas hélices de 21".
+- **DJI Agras T50** (52 kg + 40 L de calda):
+  - o botão da foto liga e desliga a pulverização (16 L/min);
+  - o tanque esvazia e o drone fica mais leve: com o tanque cheio tem menos empuxo de sobra e gasta cerca de 2× mais bateria (~7 min; vazio ~15 min);
+  - as gotas descem com o ar das hélices e o vento;
+  - a colisão é pelo corpo e pelas 4 hélices coaxiais de 54".
+- **Teste**: `node testes/modelos.js` mede velocidade, frenagem e consumo de bateria de cada modelo.
 
 ## Notas técnicas
 

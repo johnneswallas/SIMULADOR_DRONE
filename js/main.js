@@ -112,8 +112,27 @@
   })) }));
   homePad.rotation.x = -Math.PI / 2; homePad.visible = false; scene.add(homePad);
   let chosenSpot = null;
-  const vis = makeDrone();
-  scene.add(vis.group);
+  // um modelo 3D por tipo de drone; o certo aparece conforme o modelo escolhido
+  const visuals = { fold: makeDrone() };
+  const glowTex5 = U.glowTexture('rgba(255,255,255,1)', 'rgba(255,255,255,.3)');
+  for (const k of ['duct', 'matrice', 'agras']) visuals[k] = Craft[k](glowTex5);
+  Object.values(visuals).forEach((v) => { v.group.visible = false; scene.add(v.group); });
+  let vis = visuals.fold;
+  function pickVisual() {
+    const md = Sim.MODELS[settings.model] || {};
+    const nv = visuals[md.kind] || visuals.fold;
+    if (nv !== vis) { vis.group.visible = false; vis = nv; }
+  }
+  // pulverização (drone agrícola): gotas saindo dos bicos, com o vento e o ar das hélices
+  function spray(dt) {
+    if (!drone.spray || !window.Dust || drone.state === 'crashed') return;
+    const agl = Math.max(0, drone.pos.y - drone.groundY);
+    const cs = Math.cos(drone.heading), sn = Math.sin(drone.heading);
+    for (const [bx, bz] of [[-0.9, 0.9], [0.9, 0.9], [-0.9, -0.9], [0.9, -0.9]]) {
+      const x = drone.pos.x + bx * cs - bz * sn, z = drone.pos.z + bx * sn + bz * cs;
+      Dust.emit(x, drone.pos.y + 0.9, z, 40 * dt, { color: 0xe8f0f4, size: 0.25, grow: 1.6, spread: 0.6, up: -Math.min(6, 2 + agl), out: 1.2, life: Math.min(2.5, 0.4 + agl * 0.25), alpha: 0.35, g: 3, drag: 0.8, vx: drone.vel.x * 0.7, vz: drone.vel.z * 0.7 });
+    }
+  }
   const fvis = Fpv.buildVisual();
   scene.add(fvis.group);
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
@@ -150,6 +169,9 @@
     env.maxDist = settings.maxDist;
     env.grip = settings.grip;
     Fpv.configure(settings);
+    pickVisual();
+    const tk = (Sim.MODELS[settings.model] || {}).tank;
+    $('tankInfo').style.display = tk ? '' : 'none';
     document.body.classList.toggle('craft-fpv', isFpv());
     document.body.classList.toggle('model-fpv', isFpv());
   }
@@ -253,13 +275,16 @@
     if (isFpv()) { updateFpvVisual(dt); return; }
     fvis.group.visible = false;
     const g = vis.group;
-    g.position.set(drone.pos.x, drone.pos.y + 0.035, drone.pos.z);
+    g.position.set(drone.pos.x, drone.pos.y + (vis === visuals.fold ? 0.035 : 0), drone.pos.z);
     qT.setFromUnitVectors(UP, TV.set(drone.up.x, drone.up.y, drone.up.z).normalize());
     qY.setFromAxisAngle(UP, -drone.heading);
     g.quaternion.copy(qT).multiply(qY);
     if (drone.state === 'crashed') { qC.setFromEuler(EU.set(drone.crashRot.x, 0, drone.crashRot.z)); g.quaternion.multiply(qC); }
-    propAng += drone.rotor * 90 * dt;
-    vis.props.forEach((p, i) => { p.rotation.y = (i === 0 || i === 3 ? 1 : -1) * propAng + i; });
+    const mdl = Sim.MODELS[settings.model] || {};
+    propAng += drone.rotor * 90 * dt * Math.min(1.5, (mdl.hz || 240) / 240);
+    vis.props.forEach((p, i) => { p.rotation.y = (i % 4 === 0 || i % 4 === 3 ? 1 : -1) * propAng + i; });
+    if (vis.liquid) vis.liquid.scale.y = Math.max(0.001, (drone.load || 0) / (mdl.tank || 1));
+    spray(dt);
     vis.discs.forEach((d) => { d.material.opacity = drone.rotor > 0 ? 0.22 : 0; });
     blink += dt;
     const on = (blink % 1) < 0.5;
@@ -274,12 +299,13 @@
     shadow.position.set(drone.pos.x, drone.groundY + 0.03, drone.pos.z);
     shadow.visible = view !== 'fpv'; // a câmera do drone não vê a própria sombra de tão perto
     shadow.material.opacity = 0.4 * Math.max(0.1, 1 - agl / 25);
-    const sc = 1 + agl * 0.03; shadow.scale.set(sc, sc, sc);
+    const sc = (1 + agl * 0.03) * (Sim.RADIUS / 0.2); shadow.scale.set(sc, sc, sc);
     world.windsock.update(Sim.windAt(env.wind, { x: 4, y: 4, z: 3 }, 1));
   }
 
   function updateFpvVisual(dt) {
     vis.group.visible = false;
+    shadow.scale.set(1, 1, 1);
     const g = fvis.group;
     g.visible = view !== 'fpv' && !drone.boom;
     g.position.set(drone.pos.x, drone.pos.y + 0.05, drone.pos.z);
@@ -349,11 +375,13 @@
       const P = lag > 0 && poses.length ? delayedPose(frameNow - lag) : { x: p.x, y: p.y, z: p.z, h: drone.heading, g: gimbal };
       camYaw = snap ? P.h : Sim.angDiff(camYaw + Sim.angDiff(P.h, camYaw) * Math.min(1, dt * 9), 0);
       const fx = Math.sin(P.h), fz = -Math.cos(P.h);
-      camera.position.set(P.x + fx * 0.1, P.y + 0.06, P.z + fz * 0.1);
+      const co = (Sim.MODELS[settings.model] || {}).cam || [0.1, 0.06];
+      camera.position.set(P.x + fx * co[0], P.y + co[1], P.z + fz * co[0]);
       camera.rotation.set(P.g, -camYaw, 0, 'YXZ');
     } else if (view === 'chase') {
       const fx = Math.sin(drone.heading), fz = -Math.cos(drone.heading);
-      TV.set(p.x - fx * 4.5, p.y + 1.6, p.z - fz * 4.5);
+      const cs = Math.max(1, Math.sqrt(Sim.RADIUS / 0.2));
+      TV.set(p.x - fx * 4.5 * cs, p.y + 1.6 * cs, p.z - fz * 4.5 * cs);
       if (TV.y < drone.groundY + 0.4) TV.y = drone.groundY + 0.4;
       if (snap) camera.position.copy(TV); else camera.position.lerp(TV, 1 - Math.exp(-dt * 4));
       // se tiver parede/árvore entre o drone e a câmera, chega a câmera mais perto
@@ -421,7 +449,11 @@
       HUD.toast({ day: 'Dia', dusk: 'Entardecer', night: 'Noite' }[settings.tod]);
     }
     if (inp.cscEdge) pending.csc = true;
-    if (b.photo.edge) photoReq = true;
+    const tankM = (Sim.MODELS[settings.model] || {}).tank;
+    if (b.photo.edge && tankM) { // drone agrícola: o botão da foto liga/desliga a pulverização
+      if (!drone.spray && !(drone.load > 0)) HUD.toast('Tanque vazio: pouse e recomece o voo para reabastecer', 2.5);
+      else { drone.spray = !drone.spray; HUD.toast(drone.spray ? 'Pulverizando (16 L/min)' : 'Pulverização desligada', 1.5); }
+    } else if (b.photo.edge) photoReq = true;
 
     if (isFpv()) { // FPV: um toque arma/desarma; não tem GPS (sem voltar para casa nem frear)
       if (inp.btn.takeoff.edge) pending.takeoff = true;
@@ -619,6 +651,10 @@
     }
     if (now - lastRender >= gap) { renderer.render(scene, camera); lastRender = now; }
     document.body.classList.toggle('vfpv', view === 'fpv');
+    if ((Sim.MODELS[settings.model] || {}).tank) {
+      const tk = Sim.MODELS[settings.model].tank, l = drone.load == null ? tk : drone.load;
+      $('tankInfo').textContent = 'Tanque ' + Math.round(l) + ' L de ' + tk + ' · ' + Math.round(Sim.MODELS[settings.model].m0 + l) + ' kg' + (drone.spray ? ' · PULVERIZANDO' : '');
+    }
     if (isFpv()) {
       updateOsd(dt);
       if (view === 'fpv') drawNoise(settings.fpvLink === 'fiber' ? (drone.vq == null ? 1 : drone.vq) : Math.min(drone.vq == null ? 1 : drone.vq, 1), drone.state === 'crashed' && !!drone.boom);
