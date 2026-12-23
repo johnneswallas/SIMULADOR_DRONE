@@ -169,6 +169,9 @@
     env.maxDist = settings.maxDist;
     env.grip = settings.grip;
     Fpv.configure(settings);
+    // trocou de drone: começa um voo novo com o drone certo (física, bateria e tela são outras)
+    if (lastModel && lastModel !== settings.model) { lastModel = settings.model; resetFlight(); HUD.toast('Drone trocado: ' + Sim.MODELS[settings.model].short + ' (voo novo)', 2); }
+    lastModel = settings.model;
     pickVisual();
     const tk = (Sim.MODELS[settings.model] || {}).tank;
     $('tankInfo').style.display = tk ? '' : 'none';
@@ -176,6 +179,7 @@
     document.body.classList.toggle('model-fpv', isFpv());
   }
   function startHint() { return isFpv() ? 'FPV: aperte Decolar (T / botão A) para ARMAR; ACRO sem estabilização. Botão de modo (M) troca para ANGLE' : 'Ligue os motores (CSC) ou segure Decolar'; }
+  let lastModel = null;
   function isFpv() { return !!(Sim.MODELS[settings.model] && Sim.MODELS[settings.model].fpv); }
   function battMinutes() { return settings.battMin > 0 ? settings.battMin : Sim.MODELS[settings.model].flightMin; }
   applySettings();

@@ -271,6 +271,7 @@
   /* ---- OSD (tela do óculos, estilo Betaflight) ---- */
   const pad = (n, w) => String(n).padStart(w, ' ');
   function osd(d, homeDist, homeBear) {
+    if (!d.q || d.vbat == null) reset(d); // drone ainda não preparado como FPV
     const B = BATTS[cfg.batt], cell = d.vbat / 6, low = cell < (cfg.batt === 'liion' ? 3.1 : 3.5);
     const t = Math.floor(d.flightT), mm = String(Math.floor(t / 60)).padStart(2, '0'), ss = String(t % 60).padStart(2, '0');
     const spd = Math.round(Math.hypot(d.vel.x, d.vel.y, d.vel.z) * 3.6), alt = Math.round(d.pos.y - (d.home ? d.home.y : 0));
