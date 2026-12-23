@@ -1,7 +1,7 @@
 {
   "name": "simulador-drone",
   "productName": "Simulador de Drone",
-  "version": "6.0.0",
+  "version": "7.0.0",
   "description": "Simulador de voo de drone de câmera",
   "main": "main.js",
   "author": "John",
