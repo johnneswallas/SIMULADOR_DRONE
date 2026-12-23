@@ -355,6 +355,9 @@
       <input type="range" id="sGust" min="0" max="100" step="5"><output id="oGust"></output></div>
     <div class="row"><label>Turbulência perto de prédios</label><input type="checkbox" id="sTurb"></div>
 
+    <h3 class="sec">Zona de guerra</h3>
+    <div class="row"><label>Hostilidade<small>Ligada: depois que o drone cruza a cerca, os soldados e a antiaérea atiram nele (drone derrubado = novo voo). Desligada: dá para entrar e atacar sem revide</small></label><input type="checkbox" id="sHostile"></div>
+
     <h3 class="sec">Realismo</h3>
     <div class="row"><label>Escolha rápida<small>Liga ou desliga tudo de uma vez; depois dá para mudar cada item</small></label>
       <select id="sPreset"><option value="real">Tudo realista</option><option value="basic">Só o básico (treino de comandos)</option><option value="custom">Personalizado</option></select></div>
@@ -520,6 +523,7 @@
 <script src="js/industry.js"></script>
 <script src="js/training.js"></script>
 <script src="js/park.js"></script>
+<script src="js/war.js"></script>
 <script src="js/touch.js"></script>
 <script src="js/world.js"></script>
 <script src="js/filming.js"></script>

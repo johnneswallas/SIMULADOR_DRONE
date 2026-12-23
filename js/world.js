@@ -47,6 +47,15 @@
     // dividido em pedaços de 50 m: um quadrado único de 4 km some quando a câmera do drone está rente ao chão (recorte perde precisão)
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000, 80, 80), new THREE.MeshLambertMaterial({ map: gtex, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }));
     ground.rotation.x = -Math.PI / 2;
+    { // tira o pedaço da zona de guerra (ela tem chão próprio, com as trincheiras escavadas)
+      const g = ground.geometry, P = g.attributes.position, I = g.index.array, keep = [], H = War.HOLE;
+      for (let k = 0; k < I.length; k += 3) {
+        const x = (P.getX(I[k]) + P.getX(I[k + 1]) + P.getX(I[k + 2])) / 3, z = -(P.getY(I[k]) + P.getY(I[k + 1]) + P.getY(I[k + 2])) / 3;
+        if (x > H.x0 && x < H.x1 && z > H.z0 && z < H.z1) continue;
+        keep.push(I[k], I[k + 1], I[k + 2]);
+      }
+      g.setIndex(keep);
+    }
     scene.add(ground);
 
     /* ---------- base (H) ---------- */
@@ -61,6 +70,7 @@
     const industry = Industry.build(scene, add, mapItems);
     const training = Training.build(scene, add, mapItems);
     const park = Park.build(scene, add, mapItems);
+    const war = War.build(scene, add, mapItems);
     mapItems.circles.push(...city.circles);
     mapItems.areas.push(...city.areas);
 
@@ -162,7 +172,8 @@
       if (Math.abs(z - 50) < 6 && x > -145 && x < 60) return true;  // estrada de terra
       if (Math.abs(x - poleX) < 6 && z < 130 && z > -240) return true;
       const inA = (a, pad) => x > a.x0 - pad && x < a.x1 + pad && z > a.z0 - pad && z < a.z1 + pad;
-      if (inA(Town.AREA, 6) || inA(Industry.AREA, 6) || inA(Training.AREA, 8) || inA(Park.AREA, 4)) return true;
+      if (inA(Town.AREA, 6) || inA(Industry.AREA, 6) || inA(Training.AREA, 8) || inA(Park.AREA, 4) || inA(War.HOLE, 4)) return true;
+      for (const s of war.spots) if (Math.hypot(x - s.x, z - s.z) < 10) return true;
       if (Math.abs(z + 287) < 12 && x > -40 && x < 290) return true;   // linha de alta tensão
       if (Math.hypot(x - T.x, z - T.z) < 8) return true;
       for (const p of PADS) if (Math.hypot(x - p.x, z - p.z) < 9) return true;
@@ -271,6 +282,7 @@
     spot('industria', 'Área industrial', 100, -335, 0);
     spot('cidade', 'Cidade pequena (praça)', 400, -35, 0);
     park.spots.forEach((p) => spot(p.id, p.name, p.x, p.z, p.heading));
+    war.spots.forEach((p) => spot(p.id, p.name, p.x, p.z, p.heading));
     // laje do prédio mais alto do centro: o ponto da laje mais longe de antenas e aparelhos
     let tallest = null;
     for (const o of obstacles) if (o.type === 'box' && o.label === 'prédio' && (!tallest || o.maxY > tallest.maxY)) tallest = o;
@@ -295,6 +307,8 @@
       const gw = env ? Sim.windAt(env.wind, { x: drone ? drone.pos.x : 0, y: 1.5, z: drone ? drone.pos.z : 0 }, 1) : null;
       farm2.update(dt, dr, gw);
       park.update(dt, dr);
+      war.update(dt, dr);
+      lastDrone = dr;
       if (dr) propWash(dt, dr);
       Dust.update(dt, gw);
       const w = env ? Sim.windAt(env.wind, { x: 220, y: 45, z: -340 }, 1) : null;
@@ -309,8 +323,10 @@
     const index = Sim.makeIndex(obstacles);
     U.staticIndex = index;
     const gBuf = [];
+    let lastDrone = null;
     return {
-      obstacles, index, dynamic: life.dynamic.concat(industry.dynamic, farm2.dynamic, park.dynamic), rings, park, pads, home: HOME, pilot: PILOT, mapItems, windsock: sock, update, training, life, magSources,
+      war, extraDynamic: () => war.extraDynamic(lastDrone),
+      obstacles, index, dynamic: life.dynamic.concat(industry.dynamic, farm2.dynamic, park.dynamic, war.dynamic), rings, park, pads, home: HOME, pilot: PILOT, mapItems, windsock: sock, update, training, life, magSources,
       farm2, spots, isDusty, groundMesh: ground,
       groundY: (x, z, y) => Sim.groundY(Sim.query(index, x, z, 1, gBuf), x, z, y),
     };

@@ -12,7 +12,7 @@
     model: 'mini', speedsBy: {}, hud: 'full', gpsReal: 'real', linkReal: 'real',
     sound: 'real', volume: 70, beeps: true, batt: 'off', battMin: 0, battLow: 30, battRth: true,
     magReal: 'real', range: 1500, vidLag: 'real', maxDist: 0,
-    grip: 'real', avoid: 'brake', hands: true, menuOk: 0, menuBack: 1, padGlyphs: 'ps', spot: null,
+    grip: 'real', avoid: 'brake', hostile: true, hands: true, menuOk: 0, menuBack: 1, padGlyphs: 'ps', spot: null,
     show: { state: true, mode: true, gps: true, sig: true, batt: true, obs: true, wind: true, radar: true, alt: true, dist: true, hs: true, vs: true, gimbal: true, cam: true, btns: true },
   };
   const stored = Store.get('settings', {});
@@ -507,6 +507,7 @@
       }
     }
 
+    War.hostile = settings.hostile !== false;
     world.update(dt, env, drone, paused);
     Exercises.animate(now / 1000);
     frameNow = now;
@@ -765,6 +766,7 @@
   bind('sWindDir', 'windDir', null, (v) => v);
   bind('sGust', 'gust', (v) => v + '%', parseFloat);
   bind('sTurb', 'turb');
+  bind('sHostile', 'hostile');
   bind('sColl', 'collisions', null, (v) => v);
   bind('sAvoid', 'avoid', null, (v) => v);
   bind('sGrip', 'grip', null, (v) => v);

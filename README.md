@@ -32,6 +32,7 @@ Os programas prontos (`SimuladorDrone.exe` e `SimuladorDrone.apk`) estão nas **
   - `js/training.js`: campo de treino a noroeste, com 20 checkpoints.
   - `js/farm.js`: a fazenda.
   - `js/park.js`: o parque de filmagem a oeste do campo de treino.
+  - `js/war.js`: a zona de guerra (trincheiras, bunkers, veículos, soldados, tiros).
 - `js/life.js`: carros, caminhões, pessoas, vacas, galinhas e trator.
 - `js/exercises.js`: exercícios, incluindo o Campo de treinamento e o Contra o relógio. No Contra o relógio o sinal não cai.
 - `js/input.js`: manete, teclado e ações. `window.__np` é a manete repassada pelo app Android.
@@ -150,6 +151,32 @@ Etapa 2, parque de filmagem (`js/park.js` e `js/filming.js`). O parque tem 300 �
   - Segundo silo, elevador de grãos com bicas e cabos de aço, e lugar de decolagem "silos e barracão".
   - Novo tipo de colisão `tube` (`sim.js`): casca de revolução com aberturas, usada nas paredes e no telhado cônico do silo.
 - Testes no Chrome sem janela ficam em `testes/`: `npm install` e depois `node run.js`, `node audit.js` ou `node phys.js`.
+
+Etapa 3, zona de guerra (`js/war.js`). A zona fica a leste da indústria: 430 × 530 m, cercada, com torres de vigia.
+
+- **Trincheiras de verdade, abaixo do nível do chão.** Ficam numa grade de células de 1,5 m e têm novo tipo de chão `pit` no `sim.js`. São duas linhas em zigue-zague e uma trincheira de comunicação, com paredes de madeira, sacos de areia e caixotes dos atiradores.
+- **Bunkers para explorar por dentro:**
+  - abrigos cobertos na trincheira, com beliches, mesa e munição;
+  - bunker de comando com corredor e 4 salas (rádio, comando, alojamento, munição), com gerador e luzes;
+  - 6 casamatas de concreto com seteiras e porta.
+  Debaixo do teto o GPS cai.
+- **Veículos:**
+  - 7 tanques em posições de terra, alguns com grade anti-drone;
+  - blindados e caminhões;
+  - patrulha com 2 tanques e um blindado, com som de motor e esteira;
+  - 4 antiaéreas de cano duplo;
+  - ninhos de metralhadora, dentes de dragão, ouriços, arame farpado, crateras e faixas de árvores queimadas.
+- **Mini cidade destruída:** prédios em ruínas com lajes onde dá para pousar, entulho e carros e ônibus destruídos. Os únicos veículos civis da zona estão aí.
+- **Cerca de 130 soldados dentro e fora** (trincheiras, abrigos, casamatas, torres, cidade). Eles patrulham, sentam e deitam nos abrigos.
+- **Hostilidade** (Ajustes → Zona de guerra), ligada por padrão. Depois que o drone cruza a cerca, os soldados atiram:
+  - cada bala é simulada (830 m/s, queda, dispersão, erro de mira e de avanço), então a chance de acertar sai da distância, da velocidade e de o drone estar parado;
+  - avistar um drone pequeno demora mais quanto mais longe (e à noite), e quem avista alerta os vizinhos;
+  - fuzil atira até uns 110 m, metralhadora até 400 m, e a antiaérea mais longe;
+  - tiro na hélice, no motor ou na bateria derruba; tiro na carcaça tira empuxo e faz tremer (`d.dmg`); antiaérea derruba. Drone derrubado = novo voo;
+  - traçantes, clarões e estalos das balas passando perto (som com atraso pela distância).
+  - Teste medido: pairado a 20 m cai em 4–19 s; a 60 m em 12–22 s; a 120–200 m só a antiaérea alcança (10–80 s, às vezes sobrevive). Uma passagem rápida a 30 m sobrevive cerca de metade das vezes.
+- **`War.impact()`** é a interface para o FPV da etapa 4. O tanque só é destruído no motor, no anel da torre ou pela escotilha. Lagarta imobiliza; frente e lateral não fazem efeito; a grade segura o golpe por cima. Não há efeito de explosão, só a mensagem. O drone DJI não destrói nada.
+- Lugares de decolagem fora da cerca, a oeste e ao sul.
 
 ## Notas técnicas
 

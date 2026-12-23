@@ -260,7 +260,7 @@
     for (let i = 0; i < obstacles.length; i++) {
       const o = obstacles[i];
       if (o.bx0 !== undefined && (p.x < o.bx0 - rad || p.x > o.bx1 + rad || p.z < o.bz0 - rad || p.z > o.bz1 + rad || p.y > o.by1 + rad)) continue;
-      if (o.type === 'floor' || o.type === 'water') continue; // calçadas: só chão; água: tratada no contato com o chão
+      if (o.type === 'floor' || o.type === 'water' || o.type === 'pit') continue; // calçadas: só chão; água: tratada no contato com o chão
       if (o.type === 'box' && p.y > o.maxY && p.x >= o.minX && p.x <= o.maxX && p.z >= o.minZ && p.z <= o.maxZ) continue; // em cima do telhado = chão
       if (o.type === 'roof' && p.x >= o.x0 && p.x <= o.x1 && p.z >= o.z0 && p.z <= o.z1 && p.y > roofH(o, p.z)) continue; // em cima do telhado = chão
       if (o.flat && p.y > o.y1 && len2(p.x - o.x, p.z - o.z) <= o.r1) continue; // topo redondo plano = chão
@@ -329,6 +329,7 @@
       case 'seg': o.bx0 = Math.min(o.ax, o.bx) - o.r; o.bx1 = Math.max(o.ax, o.bx) + o.r; o.bz0 = Math.min(o.az, o.bz) - o.r; o.bz1 = Math.max(o.az, o.bz) + o.r; o.by1 = Math.max(o.ay, o.by) + o.r; break;
       case 'ring': { const r = o.R + o.tube; o.bx0 = o.x - r; o.bx1 = o.x + r; o.bz0 = o.z - r; o.bz1 = o.z + r; o.by1 = o.y + r; break; }
       case 'roof': o.bx0 = o.x0; o.bx1 = o.x1; o.bz0 = o.z0; o.bz1 = o.z1; o.by1 = o.y1; break;
+      case 'pit': o.bx0 = o.minX; o.bx1 = o.maxX; o.bz0 = o.minZ; o.bz1 = o.maxZ; o.by1 = 0; break;
       case 'floor': o.bx0 = o.minX; o.bx1 = o.maxX; o.bz0 = o.minZ; o.bz1 = o.maxZ; o.by1 = o.y; break;
       case 'water': { o.bx0 = 1e9; o.bx1 = -1e9; o.bz0 = 1e9; o.bz1 = -1e9; for (const [x, z] of o.pts) { o.bx0 = Math.min(o.bx0, x); o.bx1 = Math.max(o.bx1, x); o.bz0 = Math.min(o.bz0, z); o.bz1 = Math.max(o.bz1, z); } o.by1 = o.y || 0; break; }
     }
@@ -337,6 +338,11 @@
   // altura do chão sob o ponto (terreno plano + telhados)
   function groundY(obstacles, x, z, y) {
     let g = 0;
+    // fundo de trincheira / buraco: o chão ali fica abaixo de zero
+    for (let i = 0; i < obstacles.length; i++) {
+      const o = obstacles[i];
+      if (o.type === 'pit' && x >= o.minX && x <= o.maxX && z >= o.minZ && z <= o.maxZ && o.y < g) g = o.y;
+    }
     for (let i = 0; i < obstacles.length; i++) {
       const o = obstacles[i];
       if (o.bx0 !== undefined && (x < o.bx0 || x > o.bx1 || z < o.bz0 || z > o.bz1)) continue;
@@ -384,6 +390,7 @@
       home: { x: home.x, y: home.y, z: home.z },
       pos: { x: home.x, y: home.y, z: home.z },
       vel: { x: 0, y: 0, z: 0 },
+      dmg: 0, kill: null, hits: 0, // tiros levados (zona de guerra)
       heading: home.heading || 0, yawRate: 0,
       up: { x: 0, y: 1, z: 0 }, thrust: 0, rotor: 0,
       state: 'off', rthPhase: null,
@@ -449,6 +456,7 @@
     d.windHere = wind;
 
     if (d.state === 'crashed') { passive(d, dt, wind, obstacles); return; }
+    if (d.kill) { const why = d.kill; d.kill = null; crash(d, why); passive(d, dt, wind, obstacles); return; } // derrubado (tiro, explosão)
 
     // ---- posicionamento: GPS, câmera de baixo (visão) ou nenhum (ATTI)
     const nav = env.nav || NAV_OK;
@@ -725,7 +733,11 @@
     if (inFlight) {
       const L = Math.sqrt(ahx * ahx + Fy * Fy + ahz * ahz);
       if (L > 1e-6 && Fy > 0) { tx = ahx / L; ty = Fy / L; tz = ahz / L; }
-      Tdes = clamp(Fy > 0 ? L : 0, 0, TMAX);
+      Tdes = clamp(Fy > 0 ? L : 0, 0, TMAX * (1 - 0.4 * (d.dmg || 0)));
+      if (d.dmg) { // hélice/motor atingido: perde empuxo e treme
+        const w = d.dmg * 0.18;
+        tx += (Math.random() - 0.5) * w; tz += (Math.random() - 0.5) * w;
+      }
     }
     const ka = Math.min(1, dt / 0.07);
     d.up.x += (tx - d.up.x) * ka; d.up.y += (ty - d.up.y) * ka; d.up.z += (tz - d.up.z) * ka;
