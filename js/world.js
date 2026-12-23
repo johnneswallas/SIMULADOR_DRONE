@@ -26,8 +26,9 @@
   function build(scene) {
     const R = U.rng(12345);
     const obstacles = [];
-    const mapItems = { boxes: [], trees: [], poles: [], segs: [], roads: [], circles: [], areas: [], fences: [] };
+    const mapItems = { boxes: [], trees: [], poles: [], segs: [], roads: [], circles: [], areas: [], fences: [], dusty: [] };
     const add = (o) => { obstacles.push(Sim.addBounds(o)); return o; };
+    Dust.init(scene);
 
     /* ---------- chão: grama com grade de 10 m (linha forte a cada 50 m) ---------- */
     const gtex = U.texture(U.canvas(1024, 1024, (g) => {
@@ -48,11 +49,13 @@
     scene.add(ground);
 
     /* ---------- base (H) ---------- */
-    scene.add(padMesh(HOME.x, 0.04, HOME.z, 1.4, 'H', '#f2f2f2', '#2d2d2d'));
+    scene.add(padMesh(HOME.x, 0.015, HOME.z, 1.4, 'H', '#f2f2f2', '#2d2d2d'));
 
     /* ---------- cidade e fazenda ---------- */
     const city = City.build(scene, add, mapItems);
     const farm = Farm.build(scene, add, mapItems);
+    const farm2 = Farm2.build(scene, add, mapItems);
+    mapItems.dusty.push(...farm2.dusty);
     const town = Town.build(scene, add, mapItems);
     const industry = Industry.build(scene, add, mapItems);
     const training = Training.build(scene, add, mapItems);
@@ -147,6 +150,12 @@
       if (x > 44 && x < 216 && z < -44 && z > -276) return true;   // centro
       if (x > 44 && x < 246 && z > 38 && z < 242) return true;     // bairro
       if (x > FA.x0 - 3 && x < FA.x1 + 3 && z > FA.z0 - 3 && z < FA.z1 + 3) return true; // fazenda
+      const F2 = Farm2.AREA;
+      if (x > F2.x0 - 5 && x < F2.x1 + 5 && z > F2.z0 - 5 && z < F2.z1 + 5) return true; // fazenda nova
+      for (const r of Farm2.ROADS) {                                                      // estradas de terra dela
+        const b = r.dir === 'ns' ? [r.c - r.half, r.c + r.half, r.a, r.b] : [r.a, r.b, r.c - r.half, r.c + r.half];
+        if (x > b[0] - 5 && x < b[1] + 5 && z > b[2] - 5 && z < b[3] + 5) return true;
+      }
       if (Math.abs(x - 55) < 9 && z > -246 && z < 242) return true; // avenida
       if (Math.abs(z - 50) < 6 && x > -145 && x < 60) return true;  // estrada de terra
       if (Math.abs(x - poleX) < 6 && z < 130 && z > -240) return true;
@@ -175,7 +184,7 @@
       const rad = kind === 'pine' ? 1.6 + R() * 1.6 : 1.8 + R() * 2.2;
       trees.push({ x, z, kind, trunkH, top, rad });
     }
-    trees.push(...city.trees, ...farm.trees, ...town.trees);
+    trees.push(...city.trees, ...farm.trees, ...farm2.trees, ...town.trees);
     buildTrees(scene, trees, add, mapItems, R);
 
     /* ---------- biruta ---------- */
@@ -186,7 +195,7 @@
     /* ---------- movimento ---------- */
     const life = Life.build(scene, add, {
       routes: city.routes.concat(town.routes), parked: city.parked.concat(town.parked),
-      walkers: city.walkers.concat(farm.walkers, town.walkers, industry.walkers),
+      walkers: city.walkers.concat(farm.walkers, farm2.walkers, town.walkers, industry.walkers),
       truckRoutes: industry.truckRoutes, parkedTrucks: industry.parkedTrucks, farm,
     });
 
@@ -204,12 +213,78 @@
     ms({ x: T.x, y: 0, z: T.z, bx: T.x, by: T.h, bz: T.z, rad: 1, r: 10, s: 0.9 });                             // torre vermelha
     ms({ x: poleX, y: wireY, z: poleZ[0], bx: poleX, by: wireY, bz: poleZ[poleZ.length - 1], rad: 0, r: 4, s: 0.5 }); // rede elétrica da fazenda
     ms({ x: 312, y: 0, z: -123, bx: 312, by: 28, bz: -123, rad: 3, r: 8, s: 0.6 });                             // caixa d'água de aço
+    farm2.magSources.forEach(ms);                                                                                // pivô e galpões da fazenda nova
+
+    /* ---------- poeira: terra solta, plantações e estradas de terra ---------- */
+    const dustR = mapItems.dusty.filter((d) => d.r == null), dustC = mapItems.dusty.filter((d) => d.r != null);
+    function isDusty(x, z) {
+      for (const d of dustR) if (x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ) return true;
+      for (const c of dustC) if ((x - c.x) * (x - c.x) + (z - c.z) * (z - c.z) <= c.r * c.r) return true;
+      return false;
+    }
+    const WASH_Q = U.quality === 'leve' ? 0.45 : U.quality === 'medio' ? 0.75 : 1;
+    // vento das hélices levanta poeira perto do chão (até ~1,8 m)
+    function propWash(dt, d) {
+      if (!(d.rotor > 0.05) || d.state === 'off' || d.state === 'crashed') return;
+      const gy = d.groundY || 0, agl = d.pos.y - gy;
+      if (gy > 0.3 || agl > 1.8 || !isDusty(d.pos.x, d.pos.z)) return;
+      const k = 1 - agl / 1.8, th = Math.min(1.6, Math.max(0.3, d.thrust / Sim.G));
+      Dust.emit(d.pos.x, 0.08, d.pos.z, 220 * k * k * th * WASH_Q * dt, { size: 0.6, grow: 2.6, spread: 0.5 + agl * 0.4, up: 0.5, out: 2.4 + 2.8 * k, life: 2.2, alpha: 0.25 + 0.35 * k, color: 0xa88a62, drag: 1.3 });
+    }
+
+    /* ---------- lugares prontos para decolar (voo livre) ---------- */
+    const asphalt = mapItems.roads.filter((r) => !r.dirt);
+    const onAsphalt = (x, z) => asphalt.some((r) => x > r.minX - 1 && x < r.maxX + 1 && z > r.minZ - 1 && z < r.maxZ + 1);
+    const freeAt = (x, y, z, r) => {
+      if (Sim.collide(obstacles, { x, y: y + 1.2, z }, r)) return false;
+      for (const hy of [3, 6, 10, 18, 30]) if (Sim.collide(obstacles, { x, y: y + hy, z }, 0.8)) return false;
+      return true;
+    };
+    function findOpen(x0, z0, r) {
+      for (let rad = 0; rad <= 40; rad += 2) {
+        const n = rad === 0 ? 1 : Math.ceil(rad * 1.5);
+        for (let i = 0; i < n; i++) {
+          const a = i / n * Math.PI * 2, x = x0 + Math.cos(a) * rad, z = z0 + Math.sin(a) * rad;
+          if (onAsphalt(x, z) || Sim.groundY(obstacles, x, z, 0.5) > 0.3) continue;
+          if (freeAt(x, 0, z, r)) return { x, z };
+        }
+      }
+      return null;
+    }
+    const spots = [];
+    const spot = (id, name, x, z, heading) => { const p = findOpen(x, z, 2.5); if (p) spots.push({ id, name, x: +p.x.toFixed(1), z: +p.z.toFixed(1), heading }); };
+    spot('base', 'Base inicial (H)', HOME.x, HOME.z, 0);
+    spot('treino', 'Campo de treinamento (largada)', training.start.x, training.start.z, training.start.heading);
+    spot('fazenda', 'Fazenda (terreiro)', -112, 62, 0);
+    spot('fazenda2', 'Fazenda nova (pátio dos galpões)', -8, 338, Math.PI);
+    spot('pivo', 'Fazenda nova (ao lado do pivô)', -64, 492, -Math.PI / 2);
+    spot('industria', 'Área industrial', 100, -335, 0);
+    spot('cidade', 'Cidade pequena (praça)', 400, -35, 0);
+    // laje do prédio mais alto do centro: o ponto da laje mais longe de antenas e aparelhos
+    let tallest = null;
+    for (const o of obstacles) if (o.type === 'box' && o.label === 'prédio' && (!tallest || o.maxY > tallest.maxY)) tallest = o;
+    if (tallest) {
+      let best = null;
+      for (let x = tallest.minX + 2; x <= tallest.maxX - 2; x += 1) for (let z = tallest.minZ + 2; z <= tallest.maxZ - 2; z += 1) {
+        const edge = Math.min(x - tallest.minX, tallest.maxX - x, z - tallest.minZ, tallest.maxZ - z);
+        let r = 0;
+        for (const rr of [3.5, 3, 2.5, 2, 1.5]) if (rr <= edge && !Sim.collide(obstacles, { x, y: tallest.maxY + 1.0, z }, rr)) { r = rr; break; }
+        const score = r * 100 - Math.hypot(x - (tallest.minX + tallest.maxX) / 2, z - (tallest.minZ + tallest.maxZ) / 2);
+        if (r > 0 && (!best || score > best.score)) best = { x, z, score };
+      }
+      if (best) spots.push({ id: 'predio', name: 'Laje do prédio mais alto', x: best.x, z: best.z, y: tallest.maxY, heading: 0, roof: true });
+    }
 
     // luz da torre pisca; brilho à noite
     let blink = 0;
     TOD.on(() => { tGlow.visible = TOD.mode !== 'day'; });
-    function update(dt, env) {
-      life.update(dt);
+    function update(dt, env, drone, paused) {
+      const dr = paused ? null : drone;
+      life.update(dt, dr);
+      const gw = env ? Sim.windAt(env.wind, { x: drone ? drone.pos.x : 0, y: 1.5, z: drone ? drone.pos.z : 0 }, 1) : null;
+      farm2.update(dt, dr, gw);
+      if (dr) propWash(dt, dr);
+      Dust.update(dt, gw);
       const w = env ? Sim.windAt(env.wind, { x: 220, y: 45, z: -340 }, 1) : null;
       industry.update(dt, w);
       blink += dt;
@@ -219,7 +294,8 @@
     }
 
     return {
-      obstacles, dynamic: life.dynamic.concat(industry.dynamic), rings, pads, home: HOME, pilot: PILOT, mapItems, windsock: sock, update, training, life, magSources,
+      obstacles, dynamic: life.dynamic.concat(industry.dynamic, farm2.dynamic), rings, pads, home: HOME, pilot: PILOT, mapItems, windsock: sock, update, training, life, magSources,
+      farm2, spots, isDusty,
       groundY: (x, z, y) => Sim.groundY(obstacles, x, z, y),
     };
   }
@@ -232,12 +308,12 @@
     pineG.add(new THREE.ConeGeometry(0.52, 0.42, 18), mat(0, 0.79, 0), 0xffffff);
     const roundG = new Merger();
     const blobs = [[0, 0.12, 0, 0.74], [0.42, -0.12, 0.2, 0.56], [-0.42, -0.1, -0.2, 0.58], [0.05, -0.15, -0.46, 0.52], [0, 0.5, 0.04, 0.5]];
-    blobs.forEach(([x, y, z, r], k) => roundG.add(new THREE.SphereGeometry(r, 13, 9), mat(x, y, z), k === 4 ? 0xffffff : 0xe2ecd8));
+    blobs.forEach(([x, y, z, r], k) => roundG.add(new THREE.SphereGeometry(r, 10, 7), mat(x, y, z), k === 4 ? 0xffffff : 0xe2ecd8));
     const trunkGeo = new THREE.CylinderGeometry(0.18, 0.26, 1, 10); trunkGeo.translate(0, 0.5, 0);
     const pines = trees.filter((t) => t.kind === 'pine'), rounds = trees.filter((t) => t.kind !== 'pine');
-    const trunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), trees.length);
-    const pineMesh = new THREE.InstancedMesh(pineG.build(), new THREE.MeshLambertMaterial({ vertexColors: true }), Math.max(1, pines.length));
-    const roundMesh = new THREE.InstancedMesh(roundG.build(), new THREE.MeshLambertMaterial({ vertexColors: true }), Math.max(1, rounds.length));
+    const trunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), trees.length); trunkMesh.frustumCulled = false; // instâncias espalhadas: o recorte padrão usaria só a origem
+    const pineMesh = new THREE.InstancedMesh(pineG.build(), new THREE.MeshLambertMaterial({ vertexColors: true }), Math.max(1, pines.length)); pineMesh.frustumCulled = false; // instâncias espalhadas: o recorte padrão usaria só a origem
+    const roundMesh = new THREE.InstancedMesh(roundG.build(), new THREE.MeshLambertMaterial({ vertexColors: true }), Math.max(1, rounds.length)); roundMesh.frustumCulled = false; // instâncias espalhadas: o recorte padrão usaria só a origem
     const C = new THREE.Color();
     let ip = 0, ir = 0;
     trees.forEach((t, k) => {

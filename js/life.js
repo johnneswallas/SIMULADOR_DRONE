@@ -311,8 +311,12 @@
 
     /* ================= atualização ================= */
     let time = 0;
-    function update(dt) {
+    // drone perto e baixo assusta os bichos
+    let dr = null;
+    const scared = (x, z, r2) => dr && (x - dr.pos.x) * (x - dr.pos.x) + (z - dr.pos.z) * (z - dr.pos.z) < r2;
+    function update(dt, drone) {
       time += dt;
+      dr = drone && drone.rotor > 0.05 && drone.state !== 'off' && drone.state !== 'crashed' && drone.pos.y - (drone.groundY || 0) < 5 ? drone : null;
       // carros
       moving.forEach((c, i) => {
         c.s += c.speed * dt;
@@ -376,12 +380,19 @@
       // vacas
       cows.forEach((c, i) => {
         c.t -= dt;
+        if (scared(c.x, c.z, 64)) { if (c.state !== 'flee') c.fh = headingOf(c.x - dr.pos.x, c.z - dr.pos.z) + (R() - 0.5) * 0.8; c.state = 'flee'; c.t = 2.5 + R() * 2; }
         if (c.t <= 0) {
           if (c.state === 'graze') { c.state = 'walk'; c.t = 3 + R() * 6; c.tx = pa.x0 + 3 + R() * (pa.x1 - pa.x0 - 6); c.tz = pa.z0 + 3 + R() * (pa.z1 - pa.z0 - 6); }
           else { c.state = 'graze'; c.t = 5 + R() * 12; }
         }
         let walking = false;
-        if (c.state === 'walk') {
+        if (c.state === 'flee') {
+          c.h = angTo(c.h, c.fh, Math.min(1, dt * 5));
+          let nx = c.x + Math.sin(c.h) * 3.2 * dt, nz = c.z - Math.cos(c.h) * 3.2 * dt;
+          if (nx < pa.x0 + 1.5 || nx > pa.x1 - 1.5) { c.fh = headingOf(-Math.sin(c.h), -Math.cos(c.h)); c.h = c.fh; nx = c.x; }
+          if (nz < pa.z0 + 1.5 || nz > pa.z1 - 1.5) { c.fh = headingOf(Math.sin(c.h), Math.cos(c.h)); c.h = c.fh; nz = c.z; }
+          c.x = nx; c.z = nz; walking = true; c.phase += dt * 6;
+        } else if (c.state === 'walk') {
           const dx = c.tx - c.x, dz = c.tz - c.z, d = Math.hypot(dx, dz);
           if (d > 0.5) {
             const want = headingOf(dx, dz);
@@ -413,6 +424,8 @@
       // galinhas
       hens.forEach((h, i) => {
         h.t -= dt;
+        if (h.scared > 0) h.scared -= dt;
+        if (scared(h.x, h.z, 36) && !(h.scared > 0)) { h.scared = 1.5 + R(); h.run = h.scared; h.peck = 0; h.h = headingOf(h.x - dr.pos.x, h.z - dr.pos.z) + (R() - 0.5); h.t = h.run + 0.2; }
         if (h.t <= 0) {
           if (R() < 0.45) { h.run = 0.4 + R() * 1.4; h.h += (R() - 0.5) * 3; h.t = h.run + 0.2; }
           else { h.peck = 0.6 + R() * 2; h.t = h.peck; }
@@ -420,7 +433,7 @@
         let moving = false;
         if (h.run > 0) {
           h.run -= dt;
-          const sp = 0.9;
+          const sp = h.scared > 0 ? 2.3 : 0.9;
           let nx = h.x + Math.sin(h.h) * sp * dt, nz = h.z - Math.cos(h.h) * sp * dt;
           const a = h.area;
           if (nx < a.x0 || nx > a.x1 || nz < a.z0 || nz > a.z1) { h.h += Math.PI * (0.6 + R() * 0.8); nx = h.x; nz = h.z; }
@@ -444,6 +457,7 @@
       const p = along(tPath, tr.s);
       tr.h = tr.init ? angTo(tr.h, p.h, Math.min(1, dt * 2.5)) : p.h; tr.init = true;
       tractor.position.set(p.x, 0, p.z); tractor.rotation.y = -tr.h;
+      if (window.Dust) Dust.emit(p.x - Math.sin(tr.h) * 2.6, 0.3, p.z + Math.cos(tr.h) * 2.6, 9 * dt, { size: 0.7, grow: 2.2, spread: 1.1, up: 0.6, life: 3, alpha: 0.3, color: 0x9a7a52 });
       Object.assign(tr.box, { minX: p.x - 1.6, maxX: p.x + 1.6, minY: 0, maxY: 2.9, minZ: p.z - 1.6, maxZ: p.z + 1.6 });
       Sim.addBounds(tr.box);
     }

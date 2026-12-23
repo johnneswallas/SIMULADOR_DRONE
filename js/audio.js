@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   let ac = null, master, bus, lp, pan, noiseG, noiseF, motors = [], ready = false;
-  const st = { rpm: [0, 0, 0, 0], prevUp: null, prevYaw: 0, dop: 1, beepT: 0, vol: 0 };
+  const st = { rpm: [0, 0, 0, 0], prevUp: null, prevYaw: 0, dop: 1, beepT: 0, vol: 0, spin: 0, was: false };
 
   function init() {
     if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
@@ -47,13 +47,20 @@
   function update(s) {
     if (!ready) return;
     const S = s.settings, d = s.drone, dt = s.dt;
+    st.lastS = S;
     const on = S.sound !== 'off' && !s.paused;
     set(master.gain, on ? (S.volume / 100) : 0, 0.08);
     if (!on) return;
 
     // rotação de cada motor: raiz do empuxo; diferenças ao inclinar e girar
     const motorsOn = d.state !== 'off' && d.state !== 'crashed';
-    const base = motorsOn ? Math.max(0.5, Math.sqrt(Math.max(0, d.thrust) / Sim.G)) : 0;
+    // ligar: as hélices partem com uns estalos e aceleram até a rotação de espera; desligar: perdem a rotação aos poucos
+    if (motorsOn && !st.was) startClicks();
+    st.was = motorsOn;
+    if (motorsOn) st.spin = Math.min(1, st.spin + dt / 0.9);
+    else st.spin = Math.max(0, st.spin - dt / (d.state === 'crashed' ? 0.35 : 2.2));
+    const ease = st.spin * st.spin * (3 - 2 * st.spin);
+    const base = st.spin > 0 ? Math.max(0.5, Math.sqrt(Math.max(0, motorsOn ? d.thrust : 0) / Sim.G)) * ease : 0;
     let dp = 0, dr = 0, dy = 0;
     if (st.prevUp && dt > 0) {
       const ux = (d.up.x - st.prevUp.x) / dt, uz = (d.up.z - st.prevUp.z) / dt;
@@ -67,7 +74,7 @@
     const sp = [[-1, 1, 1], [-1, -1, -1], [1, 1, -1], [1, -1, 1]];
     for (let i = 0; i < 4; i++) {
       const want = base * (1 + k(0.35 * dp * sp[i][0]) + k(0.35 * dr * sp[i][1]) + k(0.12 * dy * sp[i][2]));
-      const tau = want > st.rpm[i] ? 0.12 : 0.35; // gira rápido, desacelera mais devagar
+      const tau = want > st.rpm[i] ? 0.12 : (motorsOn ? 0.35 : 0.1); // gira rápido, desacelera mais devagar
       st.rpm[i] += (want - st.rpm[i]) * Math.min(1, dt / tau);
     }
     const avg = (st.rpm[0] + st.rpm[1] + st.rpm[2] + st.rpm[3]) / 4;
@@ -108,9 +115,34 @@
     if (S.beeps && s.alarm && st.beepT <= 0) {
       if (s.alarm === 'crit') { beep(2900, 0.09, 0); beep(2900, 0.09, 0.15); st.beepT = 0.6; }
       else if (s.alarm === 'lost') { beep(2600, 0.25, 0); st.beepT = 1.2; }
+      else if (s.alarm === 'rth') { beep(2300, 0.1, 0); st.beepT = 1.6; } // o controle bipa durante toda a volta para casa
+      else if (s.alarm === 'obs') { beep(3000, 0.05, 0); st.beepT = Math.max(0.12, Math.min(0.7, (s.obsDist || 3) * 0.2)); } // mais perto, mais rápido
       else { beep(2600, 0.08, 0); beep(2600, 0.08, 0.14); st.beepT = 4; }
     }
     if (!s.alarm) st.beepT = Math.min(st.beepT, 0);
+  }
+
+  // estalos curtos do motor ao partir
+  function startClicks() {
+    if (!ready || !st.lastS || st.lastS.sound === 'off') return;
+    for (let i = 0; i < 4; i++) {
+      const t = ac.currentTime + i * 0.07;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'square'; o.frequency.setValueAtTime(90 + i * 25, t);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+      o.connect(g); g.connect(lp); o.start(t); o.stop(t + 0.06);
+    }
+  }
+  // som de ligar o drone (bipes subindo, como ao ligar a bateria)
+  function powerOn(settings) {
+    if (!ready || !settings || settings.sound === 'off') return;
+    [1320, 1760, 2350].forEach((f, i) => {
+      const t = ac.currentTime + 0.05 + i * 0.13;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.01); g.gain.setValueAtTime(0.05, t + 0.09); g.gain.linearRampToValueAtTime(0, t + 0.11);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.15);
+    });
   }
 
   function beep(f, len, delay) {
@@ -120,6 +152,18 @@
     o.type = 'square'; o.frequency.value = f;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.06, t + 0.01); g.gain.setValueAtTime(0.06, t + len - 0.02); g.gain.linearRampToValueAtTime(0, t + len);
     o.connect(g); g.connect(master); o.start(t); o.stop(t + len + 0.05);
+  }
+
+  // obturador da câmera
+  function shutter(settings) {
+    if (!ready || !settings || settings.sound === 'off') return;
+    const t = ac.currentTime;
+    const len = Math.floor(ac.sampleRate * 0.08), buf = ac.createBuffer(1, len, ac.sampleRate), ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2) * (i < len * 0.3 || i > len * 0.55 ? 1 : 0.2);
+    const src = ac.createBufferSource(); src.buffer = buf;
+    const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1800;
+    const g = ac.createGain(); g.gain.value = 0.35;
+    src.connect(f); f.connect(g); g.connect(master); src.start(t);
   }
 
   // batida: estalo de plástico e baque
@@ -138,6 +182,6 @@
     o.connect(og); og.connect(master); o.start(t); o.stop(t + 0.35);
   }
 
-  window.Sound = { init, update, beep, crash, get ready() { return ready; },
+  window.Sound = { init, update, beep, crash, powerOn, shutter, get ready() { return ready; },
     debug: () => (ready ? { f: motors[0].o1.frequency.value, g: bus.gain.value, m: master.gain.value, lp: lp.frequency.value, state: ac.state } : null) };
 })();

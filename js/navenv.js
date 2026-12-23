@@ -73,7 +73,7 @@
     let b = 0; for (let i = 0; i < SECT; i++) b += sec[i];
     b /= SECT;
     // em cima do drone: laje, cano, braço do guindaste, copa de árvore
-    let solid = 0, leaves = 0;
+    let solid = 0, leaves = 0, big = 0;
     for (const it of ctx.over) {
       const o = it.o;
       if (o.bx0 !== undefined && (p.x < o.bx0 || p.x > o.bx1 || p.z < o.bz0 || p.z > o.bz1)) continue;
@@ -86,9 +86,14 @@
         const t = clamp(((p.x - o.ax) * ux + (p.z - o.az) * uz) / L2, 0, 1);
         above = Math.hypot(p.x - (o.ax + ux * t), p.z - (o.az + uz * t)) < o.r + 0.6 && o.ay + (o.by - o.ay) * t > p.y;
       }
-      if (above) { if (it.solid) solid = 1; else leaves = 1; }
+      if (above) {
+        if (it.solid) solid = 1; else leaves = 1;
+        // teto grande em cima (dentro de galpão, embaixo de laje): quase nenhum satélite
+        if (it.k === 'box' && (o.maxX - o.minX) * (o.maxZ - o.minZ) >= 60) big = 1;
+        else if (it.k === 'roof' && (o.x1 - o.x0) * (o.z1 - o.z0) >= 60) big = 1;
+      }
     }
-    return { b, solid, leaves };
+    return { b, solid, leaves, big };
   }
 
   // interferência magnética: soma das fontes perto (0 = nada, > 0,75 = erro de bússola)
@@ -153,17 +158,17 @@
         ctx.t.gps = 0;
         const s = sky(ctx, { x: p.x, y: p.y + 0.1, z: p.z });
         st.sky = s.b; st.overhead = s.solid ? 2 : s.leaves ? 1 : 0;
-        const target = ctx.base * Math.pow(1 - s.b, 1.3) - (s.solid ? 9 : 0) - (s.leaves ? 4 : 0);
+        const target = ctx.base * Math.pow(1 - s.b, 1.3) - (s.big ? 16 : s.solid ? 9 : 0) - (s.leaves ? 4 : 0);
         st.satsF += (target - st.satsF) * 0.35; // muda aos poucos
         st.sats = Math.max(0, Math.round(st.satsF));
       }
       // perde abaixo de 7 satélites; volta com 9 ou mais por 2 s
       if (st.gpsOk && st.sats < 7) { st.gpsOk = false; st.okT = 0; }
       else if (!st.gpsOk) { st.okT = st.sats >= 9 ? st.okT + dt : 0; if (st.okT > 2) st.gpsOk = true; }
-      st.sigma = 0.35 + 0.06 * Math.max(0, 16 - st.sats) + 0.3 * st.sky * st.sky; // perto de prédio o sinal rebate
+      st.sigma = 0.15 + 0.07 * Math.max(0, 16 - st.sats) + 0.35 * st.sky * st.sky; // DJI: ±0,5 m com GNSS bom; perto de prédio o sinal rebate
       st.sigmaV = 0.2;
       // posicionamento visual: perto do chão e com luz
-      st.vision = agl > 0.3 && agl < 12 && o.tod !== 'night';
+      st.vision = agl > 0.3 && agl < 30 && o.tod !== 'night'; // DJI: posicionamento visual funciona de 0,5 a 30 m, com luz
     }
     // ---- bússola
     if ((o.mag || o.gps) === 'perfect') { st.mag = 0; st.magErr = 0; st.magBad = false; st.magWarn = false; st.roof = false; }

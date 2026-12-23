@@ -7,12 +7,13 @@
   /* ---------------- ajustes ---------------- */
   const DEFAULTS = {
     stickMode: 2, wind: 4, windDir: 'rand', gust: 30, turb: true, collisions: 'crash', sensors: false,
-    deadzone: 0.06, expo: 0.2, rthAlt: 30, maxAlt: 120, view: 'fpv', markDrone: true, showSticks: true, tod: 'day',
+    deadzone: 0.06, expo: 0.2, rthAlt: 100, maxAlt: 120, view: 'fpv', markDrone: true, showSticks: true, tod: 'day',
     quality: U.quality, touch: 'auto',
     model: 'mini', speedsBy: {}, hud: 'full', gpsReal: 'real', linkReal: 'real',
     sound: 'real', volume: 70, beeps: true, batt: 'off', battMin: 0, battLow: 30, battRth: true,
     magReal: 'real', range: 1500, vidLag: 'real', maxDist: 0,
-    show: { state: true, mode: true, gps: true, sig: true, batt: true, wind: true, radar: true, alt: true, dist: true, hs: true, vs: true, gimbal: true },
+    grip: 'real', avoid: 'brake', hands: true, menuOk: 0, menuBack: 1, padGlyphs: 'ps', spot: null,
+    show: { state: true, mode: true, gps: true, sig: true, batt: true, obs: true, wind: true, radar: true, alt: true, dist: true, hs: true, vs: true, gimbal: true, cam: true, btns: true },
   };
   const stored = Store.get('settings', {});
   const settings = Object.assign({}, DEFAULTS, stored);
@@ -22,6 +23,8 @@
   if (settings.speeds && Object.keys(settings.speeds).length && !Object.keys(settings.speedsBy).length) settings.speedsBy = { mini: settings.speeds };
   delete settings.speeds;
   if (!Sim.MODELS[settings.model]) settings.model = 'mini';
+  // versão 6: altura de volta padrão da DJI (100 m); os modelos mudaram, as velocidades salvas voltam ao padrão
+  if (!stored.v6) { if (stored.rthAlt === 30 || stored.rthAlt == null) settings.rthAlt = 100; settings.speedsBy = {}; settings.v6 = true; }
   const saveSettings = () => Store.set('settings', settings);
   const speedsOf = () => (settings.speedsBy[settings.model] = settings.speedsBy[settings.model] || {});
 
@@ -96,6 +99,18 @@
 
   const world = World.build(scene);
   Exercises.init(scene, world);
+  scene.add(camera);
+  const pilotFig = PilotFig.build(scene, QUAL);
+  camera.add(pilotFig.hands);
+  const fpvCam = new THREE.PerspectiveCamera(55, 320 / 150, 0.05, FAR * 0.6); // imagem da tela do celular
+  // base de pouso portátil (onde você escolheu decolar)
+  const homePad = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32), new THREE.MeshBasicMaterial({ transparent: true, map: new THREE.CanvasTexture(U.canvas(128, 128, (g) => {
+    g.fillStyle = '#f07a1a'; g.beginPath(); g.arc(64, 64, 63, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.arc(64, 64, 52, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#fff'; g.font = 'bold 64px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('H', 64, 68);
+  })) }));
+  homePad.rotation.x = -Math.PI / 2; homePad.visible = false; scene.add(homePad);
+  let chosenSpot = null;
   const vis = makeDrone();
   scene.add(vis.group);
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.2, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
@@ -130,6 +145,7 @@
     document.body.classList.toggle('link-off', settings.linkReal !== 'real');
     env.battery = settings.batt === 'on' ? { capS: battMinutes() * 60, low: settings.battLow, smartRth: settings.battRth } : null;
     env.maxDist = settings.maxDist;
+    env.grip = settings.grip;
   }
   function battMinutes() { return settings.battMin > 0 ? settings.battMin : Sim.MODELS[settings.model].flightMin; }
   applySettings();
@@ -160,9 +176,13 @@
 
   function resetFlight() {
     Exercises.start(Exercises.type(), world);
-    const home = Exercises.startPos() || world.home;
+    let home = Exercises.startPos() || world.home, pil = null;
+    if (Exercises.type() === 'free' && chosenSpot) { home = chosenSpot; pil = chosenSpot.pilot; }
     Sim.resetDrone(drone, home);
-    world.pilot = { x: home.x - Math.sin(home.heading) * 7, y: (home.y || 0) + 1.7, z: home.z + Math.cos(home.heading) * 7 };
+    world.pilot = pil ? { x: pil.x, y: pil.y, z: pil.z } : { x: home.x - Math.sin(home.heading) * 7, y: (home.y || 0) + 1.7, z: home.z + Math.cos(home.heading) * 7 };
+    homePad.visible = Math.hypot(home.x - world.home.x, home.z - world.home.z) > 2.5 || Math.abs((home.y || 0) - world.home.y) > 0.5;
+    homePad.position.set(home.x, (home.y || 0) + 0.02, home.z);
+    wasAir = false;
     drone.mode = Store.get('mode', drone.mode);
     if (settings.windDir === 'rand') randomDir = Math.floor(Math.random() * 8) * 45;
     applySettings();
@@ -177,6 +197,7 @@
     resetFlight();
     started = true;
     closeMenu();
+    Sound.init(); Sound.powerOn(settings);
     HUD.toast(Exercises.name() + ' — ligue os motores (CSC) ou segure Decolar', 4);
     if (Touch.state.visible) { // tela cheia e deitado no celular
       try { const el = document.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen).call(el); } catch (e) { /* ignora */ }
@@ -258,7 +279,7 @@
       const P = lag > 0 && poses.length ? delayedPose(frameNow - lag) : { x: p.x, y: p.y, z: p.z, h: drone.heading, g: gimbal };
       camYaw = snap ? P.h : Sim.angDiff(camYaw + Sim.angDiff(P.h, camYaw) * Math.min(1, dt * 9), 0);
       const fx = Math.sin(P.h), fz = -Math.cos(P.h);
-      camera.position.set(P.x + fx * 0.1, P.y + 0.045, P.z + fz * 0.1);
+      camera.position.set(P.x + fx * 0.1, P.y + 0.06, P.z + fz * 0.1);
       camera.rotation.set(P.g, -camYaw, 0, 'YXZ');
     } else if (view === 'chase') {
       const fx = Math.sin(drone.heading), fz = -Math.cos(drone.heading);
@@ -326,6 +347,7 @@
       HUD.toast({ day: 'Dia', dusk: 'Entardecer', night: 'Noite' }[settings.tod]);
     }
     if (inp.cscEdge) pending.csc = true;
+    if (b.photo.edge) photoReq = true;
 
     const ground = drone.state === 'off' || drone.state === 'idle';
     const tk = holdAction(inp, 'takeoff', 1);
@@ -345,7 +367,7 @@
 
   function flushEvents() {
     for (const e of drone.events) {
-      if (e.type === 'crash') { crashWhy = e.msg; Sound.crash(settings); }
+      if (e.type === 'crash') { crashWhy = e.msg; Sound.crash(settings); Profiles.add('crashes', 1); }
       else if (e.msg && e.type !== 'landed') HUD.toast(e.msg, e.type === 'collision' ? 1.5 : 2.5);
       const r = Exercises.onEvent(e, drone);
       if (r) HUD.toast(r.msg, r.big ? 6 : 3);
@@ -353,10 +375,78 @@
     drone.events.length = 0;
   }
 
+  /* ---------------- sensores de obstáculo (como os do DJI) ---------------- */
+  const AV_N = QUAL === 'leve' ? 8 : 16;
+  const avoid = { mode: 'brake', on: false, braking: false, dirs: new Array(AV_N).fill(99), up: 99, margin: 2.2, close: null, night: false, why: '' };
+  let senseT = 0, nearList = [];
+  function senseObstacles(dt) {
+    const S = settings.avoid, night = settings.tod === 'night';
+    const eligible = S !== 'off' && drone.mode !== 'sport' && drone.nav !== 'atti' && drone.state !== 'off' && drone.state !== 'crashed';
+    avoid.mode = S; avoid.night = night;
+    avoid.why = S === 'off' ? 'desl.' : drone.mode === 'sport' ? 'Sport' : drone.nav === 'atti' ? 'ATTI' : '';
+    avoid.on = eligible && S === 'brake';
+    avoid.braking = avoid.on && !!drone.avoiding;
+    env.avoid = avoid;
+    if (!eligible) { avoid.dirs.fill(99); avoid.up = 99; avoid.close = null; return; }
+    const p = drone.pos, R = Sim.model === 'mavic' ? 24 : 18; // alcance do sensor da frente
+    senseT -= dt;
+    if (senseT <= 0) { // o que está a até ~26 m (refaz 5 vezes por segundo)
+      senseT = 0.2; nearList = [];
+      const L = R + 3;
+      for (const o of env.obstacles) {
+        if (o.bx0 !== undefined && (p.x < o.bx0 - L || p.x > o.bx1 + L || p.z < o.bz0 - L || p.z > o.bz1 + L || p.y > o.by1 + 14)) continue;
+        if (o.type === 'floor' || o.label === 'argola') continue;
+        nearList.push(o);
+      }
+    }
+    const cy = p.y + Sim.BODY_H, step = QUAL === 'leve' ? 0.8 : 0.6;
+    let close = 99;
+    for (let k = 0; k < AV_N; k++) {
+      const ang = k * 2 * Math.PI / AV_N;
+      if (night && Math.abs(Sim.angDiff(ang, drone.heading)) > 0.6) { avoid.dirs[k] = 99; continue; } // à noite só o da frente (LiDAR)
+      const ux = Math.sin(ang), uz = -Math.cos(ang);
+      let D = 99;
+      for (let s2 = 0.5; s2 <= R; s2 += step) if (Sim.collide(nearList, { x: p.x + ux * s2, y: cy, z: p.z + uz * s2 }, 0.22)) { D = s2; break; }
+      avoid.dirs[k] = D; if (D < close) close = D;
+    }
+    avoid.up = 99;
+    if (!night) for (let s2 = 0.4; s2 <= 12; s2 += 0.5) if (Sim.collide(nearList, { x: p.x, y: cy + s2, z: p.z }, 0.25)) { avoid.up = s2; break; }
+    avoid.close = close < 99 ? close : null;
+  }
+
+  /* ---------------- foto (câmera do drone) ---------------- */
+  let photoReq = false, photoN = Store.get('photoN', 0);
+  const savedCam = { p: new THREE.Vector3(), q: new THREE.Quaternion(), fov: 60, near: 0.1 };
+  function takePhoto() {
+    savedCam.p.copy(camera.position); savedCam.q.copy(camera.quaternion); savedCam.fov = camera.fov; savedCam.near = camera.near;
+    const keep = view; view = 'fpv'; placeCamera(0, true);
+    const vg = vis.group.visible, sh = shadow.visible, hv = pilotFig.hands.visible;
+    vis.group.visible = false; shadow.visible = false; pilotFig.hands.visible = false;
+    renderer.render(scene, camera);
+    let url = null;
+    try { url = renderer.domElement.toDataURL('image/jpeg', 0.92); } catch (e) { url = null; }
+    vis.group.visible = vg; shadow.visible = sh; pilotFig.hands.visible = hv;
+    view = keep; camera.position.copy(savedCam.p); camera.quaternion.copy(savedCam.q);
+    camera.fov = savedCam.fov; camera.near = savedCam.near; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    if (keep === 'fpv') camYaw = drone.heading;
+    if (!url) { HUD.toast('Não deu para salvar a foto', 2); return; }
+    photoN++; Store.set('photoN', photoN);
+    const name = 'DJI_' + String(photoN).padStart(4, '0') + '.jpg';
+    let where = '';
+    if (window.SimApp && SimApp.savePhoto) where = SimApp.savePhoto(url.split(',')[1], name);
+    else { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); where = navigator.userAgent.indexOf('Electron') >= 0 ? 'Imagens › Simulador de Drone' : 'Downloads'; }
+    const fl = $('flash'); fl.style.transition = 'none'; fl.style.opacity = 0.75; void fl.offsetWidth; fl.style.transition = 'opacity .35s'; fl.style.opacity = 0;
+    Sound.shutter(settings);
+    Profiles.add('photos', 1);
+    HUD.toast(where ? 'Foto ' + name + ' salva (' + where + ')' : 'Não deu para salvar a foto', 2.5);
+  }
+
   /* ---------------- laço ---------------- */
   const STEP = 1 / 200;
   let acc = 0, last = performance.now();
   let lastInput = null;
+  let wasAir = false, statT = 0, spotPad = null;
+  const prevRaw = [];
 
   function frame(now) {
     requestAnimationFrame(frame);
@@ -367,7 +457,8 @@
     const inp = Input.poll(dt, settings);
     lastInput = inp;
 
-    if (inp.btn.menu.edge && !Input.isCapturing()) {
+    if (inp.connected && inp.raw && inp.raw.buttons.some((v) => v > 0.5)) Sound.init(); // a manete também liga o som
+    if (inp.btn.menu.edge && !Input.isCapturing() && !MenuNav.capturing()) {
       if (paused) { if (started) closeMenu(); } else openMenu();
     }
 
@@ -393,22 +484,41 @@
         flushEvents();
         acc -= STEP;
       }
-      // sensores de obstáculo (opcional)
-      nearest = null;
-      if (settings.sensors && drone.state !== 'crashed') {
-        const Q = 2.7;
-        const h = Sim.collide(env.obstacles, { x: drone.pos.x, y: drone.pos.y + Sim.BODY_H, z: drone.pos.z }, Q);
-        if (h) nearest = Math.max(0, Q - h.depth - Sim.RADIUS);
+      // sensores de obstáculo
+      senseObstacles(dt);
+      nearest = settings.avoid !== 'off' && avoid.close != null ? Math.max(0, avoid.close - Sim.RADIUS) : null;
+      // tempo do piloto: jogo, voo, voos, distância, altura e distância máximas
+      if (started) {
+        Profiles.add('playS', dt);
+        if (drone.airborne && drone.state !== 'crashed') {
+          Profiles.add('flightS', dt); Profiles.add('distM', Math.hypot(drone.vel.x, drone.vel.z) * dt);
+          Profiles.max('maxAltM', drone.pos.y - drone.home.y); Profiles.max('maxDistM', Math.hypot(drone.pos.x - drone.home.x, drone.pos.z - drone.home.z));
+        }
+        if (drone.airborne && !wasAir) Profiles.add('flights', 1);
+        wasAir = drone.airborne;
+        Profiles.tick(dt);
       }
     }
 
-    world.update(dt, env);
+    world.update(dt, env, drone, paused);
     Exercises.animate(now / 1000);
     frameNow = now;
     poses.push({ t: now, x: drone.pos.x, y: drone.pos.y, z: drone.pos.z, h: drone.heading, g: gimbal });
     while (poses.length > 2 && now - poses[0].t > 1000) poses.shift();
     updateVisuals(dt);
     placeCamera(dt, false);
+    // o piloto (boneco) e, na visão do piloto, as mãos com o controle
+    pilotFig.update(dt, world.pilot, drone.pos, view !== 'pilot');
+    pilotFig.hands.visible = view === 'pilot' && settings.hands && started && !paused;
+    if (pilotFig.hands.visible) {
+      pilotFig.sticks(inp.phys);
+      const fx = Math.sin(drone.heading), fz = -Math.cos(drone.heading);
+      fpvCam.position.set(drone.pos.x + fx * 0.1, drone.pos.y + 0.06, drone.pos.z + fz * 0.1);
+      fpvCam.rotation.set(gimbal, -drone.heading, 0, 'YXZ'); fpvCam.updateMatrixWorld();
+      const vg = vis.group.visible; vis.group.visible = false;
+      pilotFig.screen(renderer, scene, fpvCam);
+      vis.group.visible = vg;
+    }
     sky.position.copy(camera.position); stars.position.copy(camera.position);
     moon.position.set(camera.position.x - 900 * SK, camera.position.y + 1100 * SK, camera.position.z - 1300 * SK);
     // sinal fraco: a imagem da câmera do drone trava; sem sinal fica parada
@@ -419,6 +529,7 @@
       else if (nav.st.bars === 2) gap = 90;
     }
     if (now - lastRender >= gap) { renderer.render(scene, camera); lastRender = now; }
+    if (photoReq) { photoReq = false; if (!paused) takePhoto(); }
 
     // vento mostrado (suavizado)
     const wh = drone.windHere || Sim.windAt(env.wind, drone.pos, 1);
@@ -438,30 +549,75 @@
     if (airNow && !paused) {
       if (env.battery && drone.batt <= 10) alarm = 'crit';
       else if (nav.st.lost) alarm = 'lost';
+      else if (drone.state === 'rth' || drone.smartCount > 0) alarm = 'rth';
+      else if (settings.avoid !== 'off' && avoid.close != null && avoid.close < 3.5 && drone.state !== 'landing') alarm = 'obs';
       else if ((env.battery && drone.batt <= settings.battLow) || (drone.gps && drone.nav === 'atti') || drone.t.sat > 1.5 || drone.distLimited) alarm = 'warn';
     }
-    Sound.update({ drone, listener: view === 'chase' ? camera.position : world.pilot, camera, settings, paused, model: Sim.MODELS[settings.model], alarm, dt });
+    Sound.update({ drone, listener: view === 'chase' ? camera.position : world.pilot, camera, settings, paused, model: Sim.MODELS[settings.model], alarm, obsDist: avoid.close, dt });
+    // bateria que precisa para voltar (barra de bateria no alto)
+    let rthNeed = 10;
+    if (env.battery) {
+      const hd = Math.hypot(drone.pos.x - drone.home.x, drone.pos.z - drone.home.z), alt = Math.max(0, drone.pos.y - drone.home.y);
+      rthNeed = 10 + (hd / (Sim.MODELS[settings.model].rthV || 12) + alt / 3 + 25) / env.battery.capS * 100 * 1.25;
+    }
 
     HUD.update({
       battOn: !!env.battery, battLeft: env.battery ? drone.batt / 100 * env.battery.capS : 0,
       drone, view, wind: windShown, windMean: Math.hypot(base.x, base.z) * shear, capacity, capSport, homeDist, homeSpd, nav: nav.st,
-      input: inp, settings, world, camera, target: Exercises.target(), gimbal, dt, hold, crashWhy, nearest,
+      input: inp, settings, world, camera, target: Exercises.target(), gimbal, dt, hold, crashWhy, nearest, rthNeed, avoid,
     });
 
-    if (!paused) return;
+    if (!paused) { $('padLegend').style.display = 'none'; document.body.classList.remove('padnav'); return; }
     updateMenuLive(inp);
+    // menu com a manete (e o mapa de escolher o lugar)
+    spotPad = null;
+    if (!Input.isCapturing()) MenuNav.update(inp, dt, { root: menu, settings, onBack: menuBack, custom: menuCustom });
+    MenuNav.legend($('padLegend'), settings, inp.connected);
+    Spots.frame(dt, spotPad);
+    if (inp.raw) { prevRaw.length = 0; inp.raw.buttons.forEach((v) => prevRaw.push(v)); }
   }
 
   /* ---------------- menus ---------------- */
   const menu = $('menu');
-  const panels = ['pMain', 'pSet', 'pPad', 'pHelp'];
+  const panels = ['pMain', 'pSet', 'pPad', 'pHelp', 'pSpot', 'pUser'];
   function showPanel(id) {
     panels.forEach((p) => { $(p).style.display = p === id ? 'block' : 'none'; });
-    if (id === 'pPad') buildPadTables();
-    if (id !== 'pPad') { Input.cancelCapture(); wizard = null; $('capMsg').textContent = ''; }
+    if (id === 'pPad') { buildPadTables(); refreshMenuBtns(); }
+    if (id !== 'pPad') { Input.cancelCapture(); MenuNav.cancel(); wizard = null; $('capMsg').textContent = ''; }
+    if (id === 'pSpot') Spots.open(settings.spot);
+    if (id === 'pUser') renderUsers();
+    if (id === 'pMain') renderPilot();
+    MenuNav.focus(null);
+  }
+  function menuBack(id) {
+    if (id === 'pMain') { if (started) closeMenu(); return; }
+    showPanel('pMain');
+  }
+  // tela do mapa: a alavanca move o mapa, LT/RT aproximam, LB/RB trocam o lugar pronto, confirmar decola
+  function menuCustom(panel, inp, dt, ev) {
+    if (panel.id !== 'pSpot') return false;
+    const raw = inp.raw ? inp.raw.buttons : [];
+    const edge = (i) => raw[i] > 0.5 && !(prevRaw[i] > 0.5);
+    const lx = inp.phys.lx || 0, ly = inp.phys.ly || 0;
+    spotPad = { x: Math.abs(lx) > 0.12 ? lx : 0, z: Math.abs(ly) > 0.12 ? -ly : 0, zoom: ((raw[7] || 0) - (raw[6] || 0)) + (Math.abs(inp.phys.ry || 0) > 0.2 ? inp.phys.ry : 0) };
+    if (edge(4)) Spots.cycle(-1);
+    if (edge(5)) Spots.cycle(1);
+    if (ev.dir && ev.dir.x && raw.length > 15 && (raw[14] > 0.5 || raw[15] > 0.5)) Spots.cycle(ev.dir.x);
+    if (ev.ok) goSpot();
+    if (ev.back) showPanel('pMain');
+    return true;
+  }
+  function goSpot() {
+    const r = Spots.current();
+    if (!r) { HUD.toast('Escolha um lugar verde no mapa', 2); return; }
+    chosenSpot = r;
+    settings.spot = { x: r.x, z: r.z }; saveSettings();
+    startExercise('free');
+    HUD.toast((r.name ? r.name + ': ' : '') + (r.roof ? 'decolando da laje. ' : '') + 'Ligue os motores (CSC) ou segure Decolar', 4);
   }
   function openMenu() {
     paused = true;
+    Profiles.flush();
     menu.classList.remove('hidden');
     $('bResume').style.display = started ? 'block' : 'none';
     showPanel('pMain');
@@ -474,6 +630,46 @@
   }
   document.querySelectorAll('[data-panel]').forEach((b) => b.addEventListener('click', () => showPanel(b.dataset.panel)));
   document.querySelectorAll('[data-ex]').forEach((b) => b.addEventListener('click', () => startExercise(b.dataset.ex)));
+  $('bFree').addEventListener('click', () => showPanel('pSpot'));
+  $('bSpotGo').addEventListener('click', goSpot);
+  Spots.init(world, $('spotMap'), $('spotInfo'), $('spotPresets'));
+  // lugar salvo do último voo livre
+  if (settings.spot) chosenSpot = Spots.resolve(world, settings.spot.x, settings.spot.z);
+
+  /* ---------------- pilotos ---------------- */
+  if (!Profiles.cur()) Profiles.create('Piloto 1');
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const mmss = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+  function renderPilot() {
+    const p = Profiles.cur();
+    $('pilotLine').innerHTML = 'Piloto: <b>' + esc(p.name) + '</b> · ' + Profiles.dur(p.playS) + ' jogando · ' + Profiles.dur(p.flightS) + ' de voo <button class="small" id="bPilot">Trocar</button>';
+    $('bPilot').addEventListener('click', () => showPanel('pUser'));
+  }
+  function renderUsers() {
+    Profiles.flush();
+    const cur = Profiles.cur();
+    $('userList').innerHTML = Profiles.list().map((p) => {
+      const br = Profiles.best(p.id, 'rings'), bc = Profiles.best(p.id, 'course'), bt = Profiles.best(p.id, 'timed');
+      const rec = [br != null ? 'argolas ' + mmss(br) : '', bc != null ? 'campo ' + mmss(bc) : '', bt ? 'relógio ' + bt + ' checkpoints' : ''].filter(Boolean).join(' · ');
+      return '<div class="user' + (cur && p.id === cur.id ? ' cur' : '') + '"><div class="info"><b>' + esc(p.name) + (cur && p.id === cur.id ? ' (atual)' : '') + '</b>' +
+        '<small>Jogou ' + Profiles.dur(p.playS) + ' · voou ' + Profiles.dur(p.flightS) + ' · ' + p.flights + ' decolagens · ' + p.crashes + ' quedas · ' + (p.distM / 1000).toFixed(1).replace('.', ',') + ' km voados · ' + (p.photos || 0) + ' fotos</small>' +
+        '<small>Altura máx. ' + Math.round(p.maxAltM) + ' m · distância máx. ' + Math.round(p.maxDistM) + ' m' + (rec ? ' · Recordes: ' + rec : '') + '</small></div>' +
+        (cur && p.id === cur.id ? '<button class="small" data-ren="' + p.id + '">Renomear</button>' : '<button class="small primary" data-use="' + p.id + '">Usar</button>') +
+        (Profiles.list().length > 1 ? ' <button class="small" data-del="' + p.id + '">Apagar</button>' : '') + '</div>';
+    }).join('');
+    $('userList').querySelectorAll('[data-use]').forEach((b) => b.addEventListener('click', () => { Profiles.select(b.dataset.use); renderUsers(); }));
+    $('userList').querySelectorAll('[data-ren]').forEach((b) => b.addEventListener('click', () => {
+      const v = $('newUser').value.trim();
+      if (!v) { $('newUser').focus(); HUD.toast('Escreva o nome novo no campo abaixo e toque em Renomear', 3); return; }
+      Profiles.rename(b.dataset.ren, v); $('newUser').value = ''; renderUsers();
+    }));
+    $('userList').querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Apagar mesmo?'; setTimeout(() => { if (b.isConnected) { b.dataset.sure = ''; b.textContent = 'Apagar'; } }, 3000); return; }
+      Profiles.remove(b.dataset.del); renderUsers();
+    }));
+  }
+  $('bNewUser').addEventListener('click', () => { Profiles.create($('newUser').value); $('newUser').value = ''; renderUsers(); });
+  $('newUser').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('bNewUser').click(); });
   $('bResume').addEventListener('click', closeMenu);
 
   // ajustes
@@ -509,7 +705,10 @@
   bind('sGust', 'gust', (v) => v + '%', parseFloat);
   bind('sTurb', 'turb');
   bind('sColl', 'collisions', null, (v) => v);
-  bind('sSensors', 'sensors');
+  bind('sAvoid', 'avoid', null, (v) => v);
+  bind('sGrip', 'grip', null, (v) => v);
+  bind('sHands', 'hands');
+  bind('sGlyphs', 'padGlyphs', null, (v) => v);
   bind('sDead', 'deadzone', (v) => (+v).toFixed(2).replace('.', ','), parseFloat);
   bind('sExpo', 'expo', (v) => (+v).toFixed(2).replace('.', ','), parseFloat);
   bind('sRth', 'rthAlt', (v) => v + ' m', parseFloat);
@@ -539,7 +738,7 @@
     refreshAll();
   });
   // o que aparece na tela
-  const SHOW_LABELS = { state: 'Estado', mode: 'Modo e visão', gps: 'GPS', sig: 'Sinal', batt: 'Bateria', wind: 'Vento', radar: 'Mapa', alt: 'Altura', dist: 'Distância', hs: 'Vel. horizontal', vs: 'Vel. vertical', gimbal: 'Ângulo da câmera' };
+  const SHOW_LABELS = { state: 'Estado', mode: 'Modo e visão', gps: 'GNSS', sig: 'Sinal', batt: 'Bateria', obs: 'Sensores', wind: 'Vento', radar: 'Mapa', alt: 'Altura (H)', dist: 'Distância (D)', hs: 'Vel. horizontal', vs: 'Vel. vertical', gimbal: 'Ângulo da câmera', cam: 'Dados da câmera', btns: 'Botões dos lados' };
   $('showChecks').innerHTML = Object.keys(SHOW_LABELS).map((k) => '<label><input type="checkbox" data-show="' + k + '"' + (settings.show[k] ? ' checked' : '') + '>' + SHOW_LABELS[k] + '</label>').join('');
   $('showChecks').querySelectorAll('[data-show]').forEach((c) => c.addEventListener('change', () => { settings.show[c.dataset.show] = c.checked; saveSettings(); applySettings(); }));
   syncPreset();
@@ -591,6 +790,13 @@
       Input.startCapture('button', a.id, (ok, moved) => { $('capMsg').textContent = ok ? movedMsg(moved) : 'Manete não encontrada'; buildPadTables(); });
     }));
   }
+  function refreshMenuBtns() {
+    $('okDesc').innerHTML = 'Botão ' + settings.menuOk + ' — aparece como ' + MenuNav.glyph(settings, 'ok');
+    $('backDesc').innerHTML = 'Botão ' + settings.menuBack + ' — aparece como ' + MenuNav.glyph(settings, 'back');
+  }
+  $('sGlyphs').addEventListener('change', refreshMenuBtns);
+  $('bMenuOk').addEventListener('click', () => { $('okDesc').textContent = 'Aperte na manete o botão de confirmar…'; MenuNav.capture('menuOk', () => { saveSettings(); refreshMenuBtns(); }); });
+  $('bMenuBack').addEventListener('click', () => { $('backDesc').textContent = 'Aperte na manete o botão de voltar…'; MenuNav.capture('menuBack', () => { saveSettings(); refreshMenuBtns(); }); });
   const movedMsg = (moved) => (moved && moved.length ? 'Tirado de: ' + moved.join(', ') + ' (ficou vazio)' : '');
   $('bResetMap').addEventListener('click', () => { Input.resetMap(); buildPadTables(); });
   $('bWizard').addEventListener('click', () => {
@@ -648,6 +854,7 @@
   Exercises.start('free', world);
   snapCamera();
   openMenu();
+  renderPilot();
   requestAnimationFrame(frame);
-  window.__sim = { drone, env, settings, world, renderer, nav, applySettings }; // para testes
+  window.__sim = { drone, env, settings, world, renderer, nav, applySettings, avoid, pilotFig, showPanel, goSpot, takePhoto: () => { photoReq = true; } }; // para testes
 })();

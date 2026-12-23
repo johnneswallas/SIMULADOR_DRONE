@@ -50,6 +50,9 @@
       { minX: ORCHARD.x0, maxX: ORCHARD.x1, minZ: ORCHARD.z0, maxZ: ORCHARD.z1, color: 'rgba(110,160,80,.5)' },
     );
 
+    // terra solta: o vento das hélices levanta poeira
+    if (mapItems.dusty) for (const r of [CORN, ROWS, PLOW, YARD, COOP]) mapItems.dusty.push({ minX: r.x0, maxX: r.x1, minZ: r.z0, maxZ: r.z1 });
+
     /* ---- milharal (instanciado) ---- */
     const plant = new Merger();
     plant.add(new THREE.CylinderGeometry(0.025, 0.035, 2.1, 6, 1, true), mat(0, 1.05, 0), 0x7f9c3a);
@@ -61,8 +64,10 @@
     plant.add(new THREE.CylinderGeometry(0.05, 0.04, 0.25, 6), mat(0.06, 1.25, 0, 0, 1, 1, 1, 0.3), 0xe5d27a);
     const pts = [];
     for (let z = CORN.z0 + 1; z < CORN.z1 - 0.5; z += 1.3) for (let x = CORN.x0 + 0.6; x < CORN.x1 - 0.5; x += 0.9) pts.push([x + (R() - 0.5) * 0.25, z + (R() - 0.5) * 0.25]);
-    const corn = new THREE.InstancedMesh(plant.build(), new THREE.MeshLambertMaterial({ vertexColors: true }), pts.length);
+    // pés leves (planos cruzados com desenho), iguais aos da fazenda nova
+    const corn = window.Farm2 && Farm2.crossGeo ? new THREE.InstancedMesh(Farm2.crossGeo(1.3, 2.5), Farm2.cornMat(), pts.length) : new THREE.InstancedMesh(plant.build(), new THREE.MeshLambertMaterial({ vertexColors: true }), pts.length);
     pts.forEach(([x, z], i) => { const s = 0.8 + R() * 0.35; corn.setMatrixAt(i, mat(x, 0, z, R() * 6.28, s, s, s)); });
+    corn.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3((CORN.x0 + CORN.x1) / 2, 1.2, (CORN.z0 + CORN.z1) / 2), Math.hypot(CORN.x1 - CORN.x0, CORN.z1 - CORN.z0) / 2 + 3); // recorte de tela pelo talhão
     scene.add(corn);
 
     /* ---- canteiros em fileiras (verdura) ---- */
@@ -86,7 +91,7 @@
         }
       }
     }
-    const fruit = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 8, 6), new THREE.MeshLambertMaterial({ color: 0xff8a1e }), fruits.length);
+    const fruit = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 8, 6), new THREE.MeshLambertMaterial({ color: 0xff8a1e }), fruits.length); fruit.frustumCulled = false; // instâncias espalhadas: o recorte padrão usaria só a origem
     fruits.forEach((p, i) => fruit.setMatrixAt(i, mat(p[0], p[1], p[2])));
     scene.add(fruit);
 
@@ -158,7 +163,7 @@
     };
     rect(PASTURE, 'e');
     rect(COOP, 'e');
-    const postMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.08, 1.3, 8), new THREE.MeshLambertMaterial({ color: 0x8a6d4a }), posts.length);
+    const postMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.08, 1.3, 8), new THREE.MeshLambertMaterial({ color: 0x8a6d4a }), posts.length); postMesh.frustumCulled = false; // instâncias espalhadas: o recorte padrão usaria só a origem
     posts.forEach(([x, z], i) => postMesh.setMatrixAt(i, mat(x, 0.65, z)));
     scene.add(postMesh);
     scene.add(rails.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
@@ -170,7 +175,7 @@
       g.fillStyle = '#d8bd6a'; g.fillRect(0, 0, 64, 64);
       for (let i = 0; i < 300; i++) { g.fillStyle = R() < 0.5 ? '#c4a552' : '#ead48a'; g.fillRect(R() * 64, R() * 64, 1 + R() * 3, 1); }
     }));
-    const baleMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.75, 0.75, 1.2, 22), new THREE.MeshLambertMaterial({ map: strawTex }), bales.length);
+    const baleMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.75, 0.75, 1.2, 22), new THREE.MeshLambertMaterial({ map: strawTex }), bales.length); baleMesh.frustumCulled = false; // instâncias espalhadas: o recorte padrão usaria só a origem
     bales.forEach(([x, z], i) => {
       baleMesh.setMatrixAt(i, mat(x, 0.75, z, R() * 6.28, 1, 1, 1, 0, Math.PI / 2));
       add({ type: 'sphere', x, y: 0.75, z, r: 0.8, label: 'fardo de feno' });

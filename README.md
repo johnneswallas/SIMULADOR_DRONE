@@ -35,6 +35,7 @@ Os programas prontos (`SimuladorDrone.exe` e `SimuladorDrone.apk`) estão nas **
 - `js/input.js`: manete, teclado e ações. `window.__np` é a manete repassada pelo app Android.
 - `js/touch.js`: alavancas e botões na tela.
 - `js/hud.js`: informações na tela e avisos.
+- `js/dust.js`, `js/farm2.js`, `js/spots.js`, `js/profiles.js`, `js/menunav.js`, `js/pilotfig.js`: ver o histórico da v6.
 - `js/main.js`: laço principal, câmeras (drone, piloto, atrás), ajustes salvos, escolha rápida de realismo e o que aparece na tela.
 
 ## Gerar o .exe e o .apk
@@ -85,6 +86,24 @@ A chave de assinatura é `empacotar/android/chave.jks` (alias `simdrone`, a senh
 - Limite de distância.
 - Caixas "Mostrar" para escolher cada item da tela.
 - A bateria vem desligada por padrão.
+
+### v6
+
+Recuperada do `SimuladorDrone.exe`, porque o commit original se perdeu.
+
+- Gráficos Leve, Médio e Alto: menos árvores, partículas e detalhes. O celular começa no Leve.
+- Fazenda nova ao sul (`js/farm2.js`), com:
+  - milho, soja, trigo e cana;
+  - pivô central;
+  - galpões com máquinas;
+  - colheitadeira, trator, pulverizador e caminhonete;
+  - bois, porcos e galinhas.
+- Poeira e respingos (`js/dust.js`).
+- No Voo livre, escolha no mapa do lugar de decolagem, com conferência do lugar (`js/spots.js`).
+- Pilotos: perfis com tempo jogado, voos, quedas e recordes (`js/profiles.js`).
+- Menu navegável pela manete (`js/menunav.js`).
+- Boneco do piloto e, na visão do piloto, as mãos com o controle e o celular (`js/pilotfig.js`).
+- No `.exe`, as fotos vão para `Imagens\Simulador de Drone`, e o som liga sem precisar de clique.
 
 ## Notas técnicas
 

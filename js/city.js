@@ -177,7 +177,7 @@
       if (r.dir === 'ns') top(target, r.c - r.half, r.c + r.half, 0.03, r.a, r.b, 0xffffff);
       else for (const [s0, s1] of freeRanges(r, cross, 0)) top(target, s0, s1, 0.03, r.c - r.half, r.c + r.half, 0xffffff);
       mapItems.roads.push(r.dir === 'ns' ? { minX: r.c - r.half, maxX: r.c + r.half, minZ: r.a, maxZ: r.b, dirt: r.kind === 'dirt' } : { minX: r.a, maxX: r.b, minZ: r.c - r.half, maxZ: r.c + r.half, dirt: r.kind === 'dirt' });
-      if (r.kind === 'dirt') continue;
+      if (r.kind === 'dirt') { if (mapItems.dusty) mapItems.dusty.push(mapItems.roads[mapItems.roads.length - 1]); continue; }
       // faixa central tracejada (amarela dupla na avenida)
       for (const [s0, s1] of freeRanges(r, cross, 0.5)) {
         for (let s = s0 + 1; s + 3 <= s1; s += 6) {

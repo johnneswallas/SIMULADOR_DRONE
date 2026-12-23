@@ -1,6 +1,9 @@
 // Janela do simulador no PC (Electron). F11 = tela cheia.
-const { app, BrowserWindow, Menu } = require('electron');
+const { app, BrowserWindow, Menu, session } = require('electron');
 const path = require('path');
+const fs = require('fs');
+// som liga sem precisar clicar (a manete também conta)
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 function criar() {
   const win = new BrowserWindow({
@@ -9,6 +12,12 @@ function criar() {
     webPreferences: { contextIsolation: true, backgroundThrottling: false },
   });
   Menu.setApplicationMenu(null);
+  // fotos do drone vão direto para Imagens\Simulador de Drone
+  session.defaultSession.on('will-download', (e, item) => {
+    const dir = path.join(app.getPath('pictures'), 'Simulador de Drone');
+    try { fs.mkdirSync(dir, { recursive: true }); } catch (err) { /* ignora */ }
+    item.setSavePath(path.join(dir, item.getFilename()));
+  });
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
   win.webContents.on('before-input-event', (e, input) => {

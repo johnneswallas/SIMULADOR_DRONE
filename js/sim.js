@@ -12,18 +12,20 @@
 
   // comportamento de cada modo; acc/brk = aceleração e freada máximas (m/s²), vAcc = vertical
   const BASE = {
-    cine:   { name: 'Cine',   yawTau: 0.35, tilt: 15 * DEG, kv: 1.6, tauA: 0.3,  acc: 2,   brk: 2.5, vAcc: 1.5 },
-    normal: { name: 'Normal', yawTau: 0.15, tilt: 25 * DEG, kv: 2.4, tauA: 0.18, acc: 4,   brk: 6,   vAcc: 3 },
+    cine:   { name: 'Cine',   yawTau: 0.35, tilt: 22 * DEG, kv: 1.6, tauA: 0.3,  acc: 2,   brk: 2.5, vAcc: 1.5 },
+    normal: { name: 'Normal', yawTau: 0.15, tilt: 30 * DEG, kv: 2.4, tauA: 0.18, acc: 4,   brk: 6,   vAcc: 3 },
     sport:  { name: 'Sport',  yawTau: 0.10, tilt: 35 * DEG, kv: 3.0, tauA: 0.10, acc: 6,   brk: 4.5, vAcc: 4 },
   };
-  // modelos (valores aproximados dos dados da DJI); mais pesado = o vento empurra menos
+  // modelos reais. Da DJI: velocidade máxima no Sport, subida e descida, inclinação máxima, vento de 12 m/s,
+  // tempo de voo e freada de até 30 m no Sport. Normal e Cine a DJI não publica (valores típicos do DJI Fly).
+  // modes: [velocidade horizontal, subida, descida, giro °/s]; mais pesado = o vento empurra menos
   const MODELS = {
-    mini:  { name: 'DJI Mini (≈250 g)',  K2: 0.022,  K1: 0.05,  agil: 1.0, flightMin: 27, hz: 240,
-      modes: { cine: [5, 1.5, 1.5, 30], normal: [10, 4, 3, 70], sport: [16, 5, 3.5, 130] } },
-    air:   { name: 'DJI Air (≈700 g)',   K2: 0.015,  K1: 0.035, agil: 1.12, flightMin: 36, hz: 190,
-      modes: { cine: [5, 2, 1.5, 30], normal: [12, 5, 4, 75], sport: [21, 8, 6, 150] } },
-    mavic: { name: 'DJI Mavic (≈900 g)', K2: 0.0135, K1: 0.03,  agil: 1.25, flightMin: 36, hz: 165,
-      modes: { cine: [5, 2, 1.5, 30], normal: [15, 6, 5, 80], sport: [21, 8, 6, 150] } },
+    mini:  { name: 'DJI Mini 5 Pro (249 g)', short: 'Mini 5 Pro', K2: 0.01765, K1: 0.05, agil: 1.0, flightMin: 36, hz: 240, tiltS: 38, brkS: 5.6, rthV: 12,
+      modes: { cine: [5, 3, 3, 30], normal: [12, 6, 6, 75], sport: [18, 10, 6, 130] } },
+    air:   { name: 'DJI Air 3S (724 g)', short: 'Air 3S', K2: 0.01223, K1: 0.035, agil: 1.12, flightMin: 45, hz: 190, tiltS: 36, brkS: 7.6, rthV: 14,
+      modes: { cine: [5, 3, 3, 30], normal: [15, 6, 6, 75], sport: [21, 10, 10, 150] } },
+    mavic: { name: 'DJI Mavic 4 Pro (1063 g)', short: 'Mavic 4 Pro', K2: 0.00823, K1: 0.03, agil: 1.25, flightMin: 51, hz: 165, tiltS: 35, brkS: 10.5, rthV: 15,
+      modes: { cine: [5, 6, 6, 30], normal: [18, 6, 6, 80], sport: [25, 10, 10, 150] } },
   };
   const MODE_ORDER = ['cine', 'normal', 'sport'];
   const MODES = {}, MODE_DEFAULTS = {};
@@ -35,6 +37,7 @@
     for (const k of MODE_ORDER) {
       const b = BASE[k], s = md.modes[k];
       MODE_DEFAULTS[k] = Object.assign({}, b, { vH: s[0], vUp: s[1], vDown: s[2], yaw: s[3] * DEG, tauA: b.tauA * md.agil, yawTau: b.yawTau * md.agil });
+      if (k === 'sport') { MODE_DEFAULTS[k].tilt = md.tiltS * DEG; MODE_DEFAULTS[k].brk = md.brkS; }
       MODES[k] = Object.assign(MODES[k] || {}, MODE_DEFAULTS[k]);
     }
     setSpeeds(lastSpeeds);
@@ -49,7 +52,7 @@
       m.vDown = s.vDown > 0 ? s.vDown : d.vDown;
       m.yaw = s.yawDeg > 0 ? s.yawDeg * DEG : d.yaw;
       // inclinação suficiente para chegar na velocidade (com folga), até 50 graus
-      const need = Math.atan((K2 * m.vH * m.vH + K1 * m.vH) / G) + 6 * DEG;
+      const need = Math.atan((K2 * m.vH * m.vH + K1 * m.vH) / G) + 4 * DEG;
       m.tilt = Math.min(50 * DEG, Math.max(d.tilt, need));
     }
   }
@@ -311,6 +314,16 @@
     Object.assign(d, n);
   }
   function emit(d, type, msg) { d.events.push({ type, msg }); }
+  function startRth(d, env, msg, type) {
+    const dist = len2(d.pos.x - d.home.x, d.pos.z - d.home.z);
+    d.hold = null; d.smartCount = 0;
+    if (dist < 5) { d.state = 'landing'; d.rthPhase = null; emit(d, type || 'info', 'Perto da casa: pousando'); return; }
+    d.state = 'rth';
+    const target = d.home.y + (env.rthAlt || 100);
+    if (dist > 50 && d.pos.y < target - 0.3) d.rthPhase = 'climb';
+    else { d.rthPhase = 'turn'; d.holdAlt = Math.max(d.pos.y, d.groundY + 2); }
+    emit(d, type || 'info', msg);
+  }
 
   function tiltAngle(d) { return Math.acos(clamp(d.up.y, -1, 1)); }
   function resetControllers(d) {
@@ -325,6 +338,8 @@
   */
   function step(d, dt, input, env) {
     const m = MODES[d.mode];
+    const firm = env.grip === 'firm';
+    const tiltE = firm ? Math.min(55 * DEG, m.tilt + 12 * DEG) : m.tilt; // inclinação usada
     const obstacles = env.obstacles || [];
     const turb = env.turbulence === false ? 1 : turbulenceAt(obstacles, d.pos);
     const wind = windAt(env.wind, d.pos, turb);
@@ -354,9 +369,9 @@
       if (d.state !== 'off' && d.state !== 'idle') {
         if (d.t.lost === 0) emit(d, 'warn', 'Sinal do controle perdido');
         d.t.lost += dt;
-        if (!d.failsafe && d.t.lost > 3) {
+        if (!d.failsafe && d.t.lost > 6) { // DJI: depois de 6 s sem sinal
           d.failsafe = true;
-          if (navMode === 'gps' && d.state !== 'rth' && d.state !== 'landing') { d.state = 'rth'; d.rthPhase = 'climb'; d.hold = null; emit(d, 'warn', 'Sem sinal: voltando para casa sozinho'); }
+          if (navMode === 'gps' && d.state !== 'rth' && d.state !== 'landing') startRth(d, env, 'Sem sinal: voltando para casa sozinho', 'warn');
           else if (navMode !== 'gps' && (d.state === 'flying' || d.state === 'takeoff')) { d.state = 'landing'; d.hold = null; emit(d, 'warn', 'Sem sinal e sem GPS: pousando onde está'); }
         }
       }
@@ -394,7 +409,7 @@
       if (d.forcedLand && d.state !== 'landing') { d.state = 'landing'; d.rthPhase = null; d.hold = null; }
       if (input.rth && !d.forcedLand) {
         if (navMode !== 'gps') emit(d, 'warn', 'Voltar para casa indisponível sem GPS');
-        else if (d.state !== 'rth') { d.state = 'rth'; d.rthPhase = 'climb'; d.hold = null; emit(d, 'info', 'Voltando para casa'); }
+        else if (d.state !== 'rth') startRth(d, env, 'Voltando para casa');
       }
       if (d.state === 'rth' && navMode !== 'gps') {
         d.rthPhase = null; d.hold = null;
@@ -403,11 +418,13 @@
       }
       if (d.state === 'takeoff' && (sticks || Math.abs(input.thr) > 0.3)) d.state = 'flying';
       if (d.state === 'landing' && input.thr > 0.5 && !d.forcedLand) { d.state = 'flying'; emit(d, 'info', 'Pouso cancelado'); }
-      if (d.state !== 'rth') d.autoRth = false;
-      if (d.state === 'rth' && !d.autoRth && (Math.abs(input.thr) > 0.6 || Math.abs(input.pitch) > 0.6)) { d.state = 'flying'; d.rthPhase = null; d.hold = null; emit(d, 'info', 'Voltar para casa cancelado'); }
+      // DJI: na volta para casa, puxar a alavanca de frente toda para trás freia e sai; para frente acelera
+      if (d.state === 'rth' && input.pitch < -0.85) { d.state = 'flying'; d.rthPhase = null; d.hold = null; emit(d, 'info', 'Voltar para casa cancelado'); }
     }
 
     const motorsOn = d.state !== 'off';
+    envRef = env;
+    if (input.stop && d.smartCount > 0) { d.smartCount = 0; d.smartDone = true; emit(d, 'info', 'Volta automática cancelada'); }
     battery(d, dt, env.battery, navMode, m);
     if (d.state === 'crashed') return;
     const inFlight = d.state === 'flying' || d.state === 'takeoff' || d.state === 'landing' || d.state === 'rth';
@@ -431,9 +448,10 @@
         if (agl >= 1.2) { d.state = 'flying'; d.holdAlt = d.pos.y; }
       } else if (st === 'landing' || (st === 'rth' && d.rthPhase === 'descend')) {
         vzT = -clamp(0.4 + 0.3 * agl, 0.4, 3);
+        if (d.forcedLand && Math.abs(input.thr) > 0.1) vzT = input.thr > 0 ? Math.min(-0.3, vzT * (1 - input.thr)) : Math.max(-m.vDown, vzT * (1 - input.thr * 1.5));
       } else if (st === 'rth' && d.rthPhase === 'climb') {
-        const target = Math.max(env.rthAlt || 30, d.groundY) + d.home.y;
-        if (pm.y < target - 0.3) vzT = m.vUp; else { vzT = 0; d.rthPhase = 'turn'; d.holdAlt = pm.y; }
+        const target = (env.rthAlt || 100) + d.home.y;
+        if (pm.y < target - 0.4) vzT = Math.min(m.vUp, MODES.normal.vUp, (target - pm.y) * 0.9 + 0.3); else { vzT = 0; d.rthPhase = 'turn'; d.holdAlt = target; }
       } else if (st === 'rth') {
         vzT = d.holdAlt != null ? clamp((d.holdAlt - pm.y) * 1.2, -1, 1) : 0;
       } else {
@@ -471,7 +489,8 @@
       if (st === 'rth' && d.rthPhase === 'fly') {
         const hx = d.home.x - pm.x, hz = d.home.z - pm.z;
         const dist = len2(hx, hz);
-        const sp = Math.min(10, dist * 0.5);
+        const base = MODELS[model].rthV || 12;
+        const sp = Math.min(base + Math.max(0, input.pitch) * Math.max(0, MODES.sport.vH - base), dist * 0.5);
         if (dist > 0.01) { vtx = hx / dist * sp; vtz = hz / dist * sp; }
         if (dist < 0.8 && len2(d.vel.x, d.vel.z) < 0.5) { d.rthPhase = 'descend'; d.hold = { x: d.home.x, z: d.home.z }; }
       } else if (posOk) {
@@ -498,18 +517,54 @@
             if (r > env.maxDist - 3) d.distLimited = true;
           }
         }
+        // sensores de obstáculo (Normal e Cine; no Sport ficam desligados, como no DJI): freia antes de bater
+        d.avoiding = false;
+        const av = env.avoid;
+        if (av && av.on && d.mode !== 'sport' && av.dirs && st !== 'landing' && !(st === 'rth' && d.rthPhase === 'descend')) {
+          const aB = 3.2, margin = av.margin || 2.2, n = av.dirs.length;
+          for (let k = 0; k < n; k++) {
+            const D = av.dirs[k];
+            if (!(D < 40)) continue;
+            const ang = k * 2 * Math.PI / n, ux = Math.sin(ang), uz = -Math.cos(ang);
+            const toward = vtx * ux + vtz * uz;
+            const allow = Math.sqrt(2 * aB * Math.max(0, D - margin));
+            if (toward > allow) {
+              vtx -= (toward - allow) * ux; vtz -= (toward - allow) * uz;
+              if (toward - allow > 0.4) d.avoiding = true;
+              d.hold = null;
+            }
+          }
+        }
       } else {
         useVel = false;
         if (st === 'flying' || st === 'landing') { atti.p = input.pitch; atti.r = input.roll; }
       }
+      // sensores de cima e de baixo
+      const av2 = env.avoid;
+      if (av2 && av2.on && d.mode !== 'sport' && posOk) {
+        if (av2.up < 40 && vzT > 0) { const allow = Math.sqrt(2 * 2.5 * Math.max(0, av2.up - 1.2)); if (vzT > allow) { vzT = allow; d.avoiding = true; } }
+      }
+      if (d.avoiding && !d.t.avoidMsg) { emit(d, 'warn', 'Obstáculo detectado: o drone freou'); d.t.avoidMsg = 3; }
+      if (d.t.avoidMsg) d.t.avoidMsg = Math.max(0, d.t.avoidMsg - dt);
       // aceleração e freada limitadas por modo (Cine bem suave; Sport arranca forte e freia longo)
       if (useVel) {
         if (!d.vcOn) { d.vc.x = d.vel.x; d.vc.z = d.vel.z; d.vcOn = true; d.aff.x = d.aff.z = 0; }
         const ex = vtx - d.vc.x, ez = vtz - d.vc.z, el = len2(ex, ez), sp = len2(d.vc.x, d.vc.z);
-        let lim = m.acc;
-        if (sp > 0.3 && (ex * d.vc.x + ez * d.vc.z) < 0) lim = (vtx * d.vc.x + vtz * d.vc.z) < 0 ? m.brk * 1.5 : m.brk; // alavanca para trás freia mais
-        const s = Math.min(lim, el / (m.tauA + 0.25) + 0.15) * dt; // chega no alvo sem passar
-        if (el > s) { vtx = d.vc.x + ex / el * s; vtz = d.vc.z + ez / el * s; }
+        const gA = firm ? 1.6 : 1, gB = firm ? 2 : 1;
+        let lim = m.acc * gA;
+        if (sp > 0.3 && (ex * d.vc.x + ez * d.vc.z) < 0) lim = ((vtx * d.vc.x + vtz * d.vc.z) < 0 ? m.brk * 1.5 : m.brk) * gB; // alavanca para trás freia mais
+        const tg = m.tauA + 0.25;
+        if (sp > 0.3) {
+          // curva: a parte de lado (mudar a direção) usa toda a inclinação do modo, como o drone real se inclina na curva
+          const ux = d.vc.x / sp, uz = d.vc.z / sp, ep = ex * ux + ez * uz, qx = ex - ep * ux, qz = ez - ep * uz, eq = len2(qx, qz);
+          const lat = G * Math.tan(tiltE) * 0.9;
+          const s1 = Math.min(lim, Math.abs(ep) / tg + 0.15) * dt, s2 = Math.min(lat, eq / tg + 0.15) * dt;
+          const np = Math.abs(ep) > s1 ? Math.sign(ep) * s1 : ep, f = eq > s2 ? s2 / eq : 1;
+          vtx = d.vc.x + np * ux + qx * f; vtz = d.vc.z + np * uz + qz * f;
+        } else {
+          const s = Math.min(lim, el / tg + 0.15) * dt; // chega no alvo sem passar
+          if (el > s) { vtx = d.vc.x + ex / el * s; vtz = d.vc.z + ez / el * s; }
+        }
         d.aff.x = (vtx - d.vc.x) / dt; d.aff.z = (vtz - d.vc.z) / dt; // aceleração pedida (vai direto, sem atraso)
         d.vc.x = vtx; d.vc.z = vtz;
       } else d.vcOn = false;
@@ -529,7 +584,7 @@
     // horizontal (força específica)
     let ahx = 0, ahz = 0;
     d.saturated = false;
-    const maxH = Math.max(Fy, 0) * Math.tan(m.tilt);
+    const maxH = Math.max(Fy, 0) * Math.tan(tiltE);
     if (inFlight && useVel) {
       const ex = vtx - d.vel.x, ez2 = vtz - d.vel.z;
       const sph = len2(d.vel.x, d.vel.z);
@@ -652,6 +707,7 @@
   }
 
   /* bat: { capS (s de voo pairado com carga cheia), low (%), smartRth (bool) } ou null (bateria infinita) */
+  let envRef = {};
   function battery(d, dt, bat, navMode, m) {
     if (!bat) { d.batt = 100; return; }
     if (d.state === 'off' || d.state === 'crashed') return;
@@ -671,10 +727,14 @@
       const dist = len2(d.pos.x - d.home.x, d.pos.z - d.home.z), alt = Math.max(0, d.pos.y - d.home.y);
       const t = dist / 10 + alt / 3 + 25; // ida a 10 m/s, descida e pouso
       const need = 10 + t / bat.capS * 100 * 1.25;
-      if (dist > 20 && d.batt <= need) {
-        d.smartDone = true; d.state = 'rth'; d.rthPhase = 'climb'; d.hold = null; d.autoRth = true; // só o botão Parar cancela
-        emit(d, 'warn', 'A bateria só dá para voltar: voltando para casa (Parar cancela)');
+      if (dist > 20 && d.batt <= need && !d.smartCount) {
+        d.smartCount = 10;
+        emit(d, 'warn', 'A bateria só dá para voltar: voltando para casa em 10 s (Parar cancela)');
       }
+    }
+    if (d.smartCount > 0) {
+      d.smartCount -= dt;
+      if (d.smartCount <= 0) { d.smartCount = 0; d.smartDone = true; if (d.state === 'flying' && navMode === 'gps') startRth(d, envRef, 'Bateria baixa: voltando para casa', 'warn'); }
     }
   }
 
@@ -708,7 +768,7 @@
   }
 
   const Sim = {
-    G, DEG, MODES, MODE_ORDER, MODE_DEFAULTS, MODELS, setSpeeds, setModel, capacity, RADIUS, BODY_H, roofH,
+    G, DEG, MODES, MODE_ORDER, MODE_DEFAULTS, MODELS, setSpeeds, setModel, capacity, RADIUS, BODY_H, roofH, startRth,
     get K1() { return K1; }, get K2() { return K2; }, get model() { return model; },
     clamp, angDiff,
     createWind, windStep, windAt, windBase,

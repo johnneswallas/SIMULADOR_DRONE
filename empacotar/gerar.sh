@@ -36,7 +36,7 @@ if [ "$QUAL" = "tudo" ] || [ "$QUAL" = "apk" ]; then
   cp ../icon.png res/drawable-nodpi/icon.png
   "$BT/aapt2" compile --dir res -o build/res.zip
   "$BT/aapt2" link -o build/base.apk -I "$PF" --manifest AndroidManifest.xml build/res.zip --java build/gen -A build/assets \
-    --min-sdk-version 24 --target-sdk-version 36 --version-code 5 --version-name 5.0
+    --min-sdk-version 24 --target-sdk-version 36 --version-code 6 --version-name 6.0
   javac -nowarn -Xlint:-options -source 8 -target 8 -bootclasspath "$PF" -d build/classes \
     build/gen/br/john/simuladordrone/R.java src/br/john/simuladordrone/MainActivity.java
   java -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 --release --min-api 24 --lib "$PF" --output build build/classes/br/john/simuladordrone/*.class

@@ -26,17 +26,18 @@
     { id: 'menu', label: 'Menu / pausa', key: 'Esc' },
     { id: 'tod', label: 'Dia / entardecer / noite', key: 'N' },
     { id: 'clean', label: 'Tela limpa (informações)', key: 'V' },
+    { id: 'photo', label: 'Tirar foto', key: 'P' },
   ];
   const KEYMAP = {
     takeoff: ['KeyT'], rth: ['KeyH'], stop: ['Space'], view: ['KeyC'], mode: ['KeyM'], atti: ['KeyG'],
-    gimbalUp: ['KeyR', 'PageUp'], gimbalDown: ['KeyF', 'PageDown'], reset: ['Backspace'], menu: ['Escape', 'KeyP'], tod: ['KeyN'], clean: ['KeyV'],
+    gimbalUp: ['KeyR', 'PageUp'], gimbalDown: ['KeyF', 'PageDown'], reset: ['Backspace'], menu: ['Escape'], tod: ['KeyN'], clean: ['KeyV'], photo: ['KeyP'],
   };
   const DEFAULT_MAP = {
     axes: { lx: { i: 0, inv: false }, ly: { i: 1, inv: true }, rx: { i: 2, inv: false }, ry: { i: 3, inv: true } },
     buttons: {
       takeoff: { t: 'b', i: 0 }, stop: { t: 'b', i: 1 }, view: { t: 'b', i: 2 }, rth: { t: 'b', i: 3 },
       gimbalUp: { t: 'b', i: 4 }, mode: { t: 'b', i: 5 }, gimbalDown: { t: 'b', i: 6 }, atti: { t: 'b', i: 7 },
-      reset: { t: 'b', i: 8 }, menu: { t: 'b', i: 9 }, tod: null, clean: { t: 'b', i: 11 },
+      reset: { t: 'b', i: 8 }, menu: { t: 'b', i: 9 }, tod: null, clean: { t: 'b', i: 11 }, photo: { t: 'b', i: 10 },
     },
   };
   // modo das alavancas: função -> eixo físico
@@ -56,6 +57,7 @@
   window.addEventListener('blur', () => keys.clear());
 
   let pad = null, padIndex = -1, map = null, mapId = null;
+  const HudBtn = window.HudBtn = {};
   const kb = { lx: 0, ly: 0, rx: 0, ry: 0 };
   const prev = {}, hold = {};
   let capture = null;
@@ -63,6 +65,7 @@
   function loadMap(id) {
     const all = Store.get('maps', {});
     map = all[id] ? JSON.parse(JSON.stringify(all[id])) : JSON.parse(JSON.stringify(DEFAULT_MAP));
+    if (!('photo' in map.buttons)) { const used = Object.values(map.buttons).some((b) => b && b.t === 'b' && b.i === 10); map.buttons.photo = used ? null : { t: 'b', i: 10 }; }
     mapId = id;
   }
   function saveMap() {
@@ -165,6 +168,7 @@
       let down = !capture && g && map ? rawButton(g, map.buttons[a.id]) : false;
       if (!down && KEYMAP[a.id].some((k) => keys.has(k))) down = true;
       if (!down && window.Touch && Touch.state.visible && Touch.state.btn[a.id]) down = true;
+      if (!down && HudBtn[a.id]) down = true; // botões da tela (decolar, voltar, foto) com o mouse ou o dedo
       const was = !!prev[a.id];
       hold[a.id] = down ? (hold[a.id] || 0) + dt : 0;
       btn[a.id] = { down, edge: down && !was, up: !down && was, hold: hold[a.id] };

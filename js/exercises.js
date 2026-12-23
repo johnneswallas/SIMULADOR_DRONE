@@ -1,6 +1,7 @@
 /* Exercícios: voo livre, argolas, pouso de precisão, campo de treinamento (checkpoints) e contra o relógio. */
 (function () {
   'use strict';
+  const bk = (k) => (window.Profiles ? Profiles.key(k) : k); // recorde de cada piloto
 
   const C_NOW = 0x2ee86b, C_NEXT = 0xff9f1c;
   const NAMES = { free: 'Voo livre', rings: 'Percurso de argolas', landing: 'Pouso de precisão', course: 'Campo de treinamento', timed: 'Contra o relógio' };
@@ -123,9 +124,9 @@
     if (idx >= course().length) {
       done = true;
       const total = time + penalty;
-      const best = Store.get('best.course', null);
+      const best = Store.get(bk('best.course'), null);
       const rec = best == null || total < best;
-      if (rec) Store.set('best.course', total);
+      if (rec) Store.set(bk('best.course'), total);
       paint();
       return { msg: 'Percurso completo! ' + fmtTime(total) + (penalty ? ' (com ' + penalty + ' s de batidas)' : '') + (rec ? ' · RECORDE!' : ''), big: true };
     }
@@ -144,8 +145,8 @@
         idx++; paint();
         if (idx >= world.rings.length) {
           done = true;
-          const best = Store.get('best.rings', null), rec = best == null || time < best;
-          if (rec) Store.set('best.rings', time);
+          const best = Store.get(bk('best.rings'), null), rec = best == null || time < best;
+          if (rec) Store.set(bk('best.rings'), time);
           return { msg: 'Percurso completo em ' + fmtTime(time) + (hits ? ' · ' + hits + ' batida(s)' : '') + (rec ? ' · RECORDE!' : ''), big: true };
         }
         return { msg: 'Argola ' + idx + ' de ' + world.rings.length };
@@ -165,8 +166,8 @@
         bank -= dt;
         if (bank <= 0) {
           bank = 0; done = true; paint();
-          const best = Store.get('best.timed', 0), rec = score > best;
-          if (rec) Store.set('best.timed', score);
+          const best = Store.get(bk('best.timed'), 0), rec = score > best;
+          if (rec) Store.set(bk('best.timed'), score);
           return { msg: 'Tempo esgotado! ' + score + ' checkpoint(s)' + (rec ? ' · RECORDE!' : ''), big: true };
         }
       }
@@ -224,7 +225,7 @@
 
   function panel() {
     if (type === 'rings') {
-      const best = Store.get('best.rings', null);
+      const best = Store.get(bk('best.rings'), null);
       return 'Argolas <b>' + Math.min(idx, world.rings.length) + '/' + world.rings.length + '</b> · Tempo <b>' + fmtTime(time) + '</b>' +
         ' · Batidas <b>' + hits + '</b>' + (best != null ? ' · Recorde ' + fmtTime(best) : '') + (done ? ' · <b>COMPLETO</b>' : '');
     }
@@ -233,13 +234,13 @@
       return 'Alvos <b>' + Math.min(idx, world.pads.length) + '/' + world.pads.length + '</b> · Tempo <b>' + fmtTime(time) + '</b>' + last + (done ? ' · <b>FIM</b>' : '');
     }
     if (type === 'course') {
-      const best = Store.get('best.course', null), cp = course()[idx];
+      const best = Store.get(bk('best.course'), null), cp = course()[idx];
       const hov = cp && cp.type === 'hover' && hoverT > 0 ? ' · Parado <b>' + n1(hoverT) + '/' + cp.secs + ' s</b>' : '';
       return 'Checkpoint <b>' + Math.min(idx, course().length) + '/' + course().length + '</b> · Tempo <b>' + fmtTime(time + penalty) + '</b>' +
         (penalty ? ' (+' + penalty + ' s)' : '') + hov + (best != null ? ' · Recorde ' + fmtTime(best) : '') + (done ? ' · <b>COMPLETO</b>' : '');
     }
     if (type === 'timed') {
-      const best = Store.get('best.timed', 0);
+      const best = Store.get(bk('best.timed'), 0);
       return 'Tempo <b style="color:' + (bank < 10 ? '#ff6b6b' : '#fff') + '">' + n1(bank) + ' s</b> · Checkpoints <b>' + score + '</b>' + (best ? ' · Recorde ' + best : '') + (done ? ' · <b>FIM</b>' : '');
     }
     return '';
