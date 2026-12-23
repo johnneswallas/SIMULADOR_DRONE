@@ -17,7 +17,20 @@
   const QL = U.quality === 'leve' ? 0.55 : U.quality === 'medio' ? 0.8 : 1;
   const TD = 1.8, DUG = 2.4, CMD = 2.6;                     // profundidades: trincheira, abrigo, bunker de comando
   const CITY = { x0: 590, x1: 730, z0: -730, z1: -598 };
-  const LOOP = [[610, -250], [712, -250], [712, -565], [610, -565]]; // estrada da patrulha
+  // rede de estradas de terra: os veículos rodam ao acaso por ela (pontes de madeira sobre as trincheiras)
+  const NODES = { a: [610, -250], b: [712, -250], c: [712, -565], d: [610, -565], e: [610, -350], f: [610, -455], g: [712, -420], h: [540, -350], i: [540, -455] };
+  const EDGES = [['a', 'b'], ['b', 'g'], ['g', 'c'], ['c', 'd'], ['d', 'f'], ['f', 'e'], ['e', 'a'], ['e', 'h'], ['h', 'i'], ['i', 'f'], ['f', 'g']];
+  const BRIDGES = [[560, -350, 'x'], [560, -455, 'x'], [540, -419, 'z']]; // centro e direção da estrada
+  const LANE = 1.9, LOOK = 8;
+  function roadDist(x, z) { // distância até a estrada mais perto
+    let best = 1e9;
+    for (const [p, q] of EDGES) {
+      const A = NODES[p], B = NODES[q], dx = B[0] - A[0], dz = B[1] - A[1], L2 = dx * dx + dz * dz;
+      const t = Math.max(0, Math.min(1, ((x - A[0]) * dx + (z - A[1]) * dz) / L2));
+      best = Math.min(best, Math.hypot(x - A[0] - dx * t, z - A[1] - dz * t));
+    }
+    return best;
+  }
 
   const inArea = (x, z) => x > AREA.x0 && x < AREA.x1 && z > AREA.z0 && z < AREA.z1;
   const ci = (x) => Math.floor((x - HOLE.x0) / C), cj = (z) => Math.floor((z - HOLE.z0) / C);
@@ -53,6 +66,8 @@
     zig('z', 380, -700, -250, 4.5);   // linha A
     zig('z', 560, -545, -265, 4.5);   // linha B
     zig('x', -420, 380, 468, 4.5);    // trincheira de comunicação até o bunker de comando
+    zig('x', -287, 378, 567, 4.5);    // ligação entre as linhas A e B (norte)
+    zig('x', -542, 378, 567, 4.5);    // ligação entre as linhas A e B (sul)
 
     /* ---------- abrigos cobertos (atrás dos lances do lado 0) e bunker de comando ---------- */
     const rooms = [];
@@ -76,6 +91,9 @@
     rooms.push({ x0: HOLE.x0 + cbI * C, x1: HOLE.x0 + (cbI + 21) * C, z0: HOLE.z0 + cbJ * C, z1: HOLE.z0 + (cbJ + 2) * C, d: CMD, kind: 'corredor' });
     // a trincheira de comunicação desce até o corredor
     for (let i = ci(462); i < cbI; i++) dig(i, cbJ, TD);
+    // segunda entrada do bunker: trincheira larga (2 células) do fim do corredor até a linha B
+    for (let i = cbI + 21; i <= ci(567); i++) for (const dj of [0, 1]) dig(i, cbJ + dj, TD);
+    trenchLines.push([[HOLE.x0 + (cbI + 21) * C, CB.z + 1.5], [567, CB.z + 1.5]]);
 
     /* ---------- física do chão escavado: fundos (pit) e terra em volta (caixas) ---------- */
     let nPit = 0, nWall = 0;
@@ -241,6 +259,7 @@
     /* ---------- sacos de areia nos lances de tiro e ninhos de metralhadora ---------- */
     const bagM = new Merger();
     const sandbags = (x0, x1, z0, z1, h, label) => {
+      if (BRIDGES.some(([bx, bz]) => Math.abs((x0 + x1) / 2 - bx) < 10 && Math.abs((z0 + z1) / 2 - bz) < 5)) return; // não fica embaixo da ponte
       const lx = x1 - x0, lz = z1 - z0, along = lx > lz;
       for (let y = 0; y < h - 0.01; y += 0.22) for (let t = 0; t < (along ? lx : lz) - 0.01; t += 0.6) {
         const o = (Math.round(y / 0.22) % 2) * 0.3;
@@ -283,15 +302,16 @@
     scene.add(crater.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
 
     /* ---------- faixas de árvores (quebradas e queimadas pela artilharia) ---------- */
-    const wood = new Merger();
+    const wood = new Merger(), beltTrees = [];
     const belts = [[400, 545, -600], [400, 545, -360], [420, 545, -255], [585, 705, -585]];
     belts.forEach(([x0, x1, z]) => {
       for (let x = x0; x <= x1; x += 2.2 + R() * 2.5) {
         const zz = z + (R() - 0.5) * 5;
-        if (D(ci(x), cj(zz)) > 0 || D(ci(x) + 1, cj(zz)) > 0 || D(ci(x) - 1, cj(zz)) > 0) continue;
+        if (D(ci(x), cj(zz)) > 0 || D(ci(x) + 1, cj(zz)) > 0 || D(ci(x) - 1, cj(zz)) > 0 || roadDist(x, zz) < 6) continue;
         const broken = R() < 0.55, h = broken ? 2 + R() * 4 : 7 + R() * 5, r = 0.14 + R() * 0.12, lean = (R() - 0.5) * (broken ? 0.4 : 0.12);
         wood.add(new THREE.CylinderGeometry(r * (broken ? 0.9 : 0.5), r, h, 7), mat(x, h / 2, zz, R() * 6, 1, 1, 1, lean, 0), broken ? 0x2e2a26 : 0x4a3c2e);
         add({ type: 'frustum', x, z: zz, y0: 0, y1: h, r0: r, r1: r * 0.6, label: broken ? 'tronco quebrado' : 'árvore' });
+        beltTrees.push([x, zz]);
         if (!broken && R() < 0.6) { const cr = 1.6 + R() * 1.4; wood.add(new THREE.IcosahedronGeometry(cr, 0), mat(x, h + cr * 0.3, zz, R() * 6, 1, 0.8, 1), R() < 0.5 ? 0x4f5a2e : 0x5d5a36); add({ type: 'sphere', x, y: h + cr * 0.3, z: zz, r: cr * 0.85, label: 'árvore' }); }
         else if (!broken) for (let k = 0; k < 3; k++) { const a = R() * 6.28, L = 1.5 + R() * 2; const bx = x + Math.cos(a) * L, bz = zz + Math.sin(a) * L, by = h - 1 - R() * 2; wood.add(new THREE.CylinderGeometry(0.04, 0.07, L * 1.2, 5), new THREE.Matrix4().compose(new THREE.Vector3((x + bx) / 2, by + 0.4, (zz + bz) / 2), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(bx - x, 0.8, bz - zz).normalize()), new THREE.Vector3(1, 1, 1)), 0x3a3029); add({ type: 'seg', ax: x, ay: by, az: zz, bx, by: by + 0.8, bz, r: 0.07, label: 'galho' }); }
       }
@@ -301,13 +321,21 @@
 
     /* ---------- estrada de terra da patrulha ---------- */
     const roadM = new Merger();
-    LOOP.forEach((a, k) => {
-      const b = LOOP[(k + 1) % LOOP.length];
-      const x0 = Math.min(a[0], b[0]) - 3.5, x1 = Math.max(a[0], b[0]) + 3.5, z0 = Math.min(a[1], b[1]) - 3.5, z1 = Math.max(a[1], b[1]) + 3.5;
-      roadM.quad([x0, 0.025, z1], [x1, 0.025, z1], [x1, 0.025, z0], [x0, 0.025, z0], null, 0x7a6a4a);
+    EDGES.forEach(([p, q]) => {
+      const A = NODES[p], B = NODES[q], L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L, W = 3.5;
+      const ax = A[0] - ux * W, az = A[1] - uz * W, bx = B[0] + ux * W, bz = B[1] + uz * W, rx = -uz * W, rz = ux * W;
+      roadM.quad([ax - rx, 0.025, az - rz], [ax + rx, 0.025, az + rz], [bx + rx, 0.025, bz + rz], [bx - rx, 0.025, bz - rz], null, 0x7a6a4a);
+      mapItems.lines.push({ pts: [A, B], w: 7, closed: false, color: 'rgba(150,130,90,.9)' });
     });
-    scene.add(roadM.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
-    mapItems.lines.push({ pts: LOOP, w: 7, closed: true, color: 'rgba(150,130,90,.9)' });
+    scene.add(roadM.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
+    // pontes de madeira sobre as trincheiras (o drone pousa nelas e passa por baixo)
+    BRIDGES.forEach(([x, z, dir]) => {
+      const along = dir === 'x', L = 16, W = 4.2;
+      const x0 = along ? x - L / 2 : x - W / 2, x1 = along ? x + L / 2 : x + W / 2, z0 = along ? z - W / 2 : z - L / 2, z1 = along ? z + W / 2 : z + L / 2;
+      add({ type: 'box', minX: x0, maxX: x1, minY: -0.05, maxY: 0.18, minZ: z0, maxZ: z1, label: 'ponte' });
+      for (let t = 0; t < L; t += 0.55) sm.add(BOXG, along ? mat(x0 + t + 0.25, 0.08, z, 0, 0.48, 0.2, W) : mat(x, 0.08, z0 + t + 0.25, 0, W, 0.2, 0.48), R() < 0.5 ? 0x6e5a3e : 0x5e4c34);
+      for (const s of [-1, 1]) sm.add(BOXG, along ? mat(x, 0.3, z + s * (W / 2 - 0.1), 0, L, 0.25, 0.18) : mat(x + s * (W / 2 - 0.1), 0.3, z, 0, 0.18, 0.25, L), 0x4e3e2a);
+    });
 
     /* ---------- cerca com arame no alto e torres de vigia ---------- */
     buildFence(scene, add);
@@ -339,11 +367,20 @@
     apcAt.forEach(([x, z, h, wreck]) => vehicles.push(makeVehicle(scene, add, 'apc', x, z, h, { wreck: !!wreck, static: true })));
     const truckAt = [[520, -330, 0], [480, -460, Math.PI / 2], [660, -622, 0.1, true]];
     truckAt.forEach(([x, z, h, wreck]) => vehicles.push(makeVehicle(scene, add, 'truck', x, z, h, { wreck: !!wreck, static: true })));
-    // patrulha: 2 tanques e um blindado na estrada
-    const patrol = [makeVehicle(scene, add, 'tank', LOOP[0][0], LOOP[0][1], 0, { cage: true }), makeVehicle(scene, add, 'tank', LOOP[0][0], LOOP[0][1], 0, {}), makeVehicle(scene, add, 'apc', LOOP[0][0], LOOP[0][1], 0, {})];
-    const loopPath = pathOf(LOOP.concat([LOOP[0]]));
-    patrol.forEach((v, k) => { v.s = k * loopPath.total / 3; v.speed = k === 2 ? 7 : 4.5; dynamic.push(v.box); vehicles.push(v); });
-    patrol.forEach((v) => { v.snd = { x: v.x, y: 1, z: v.z, v: 0 }; Sfx.source(v.kind === 'tank' ? 'tank' : 'apc', v.snd); }); // os parados estão com o motor desligado
+    // tráfego: blindados e caminhões rodando ao acaso pela rede de estradas (mão direita, distância e cruzamentos)
+    const adj = {}; EDGES.forEach(([p, q]) => { (adj[p] = adj[p] || []).push(q); (adj[q] = adj[q] || []).push(p); });
+    const VMAX = { tank: 5.5, apc: 8, truck: 9 };
+    const traffic = [['tank', 'a', 'b', { cage: true }], ['tank', 'c', 'd', {}], ['apc', 'e', 'h', {}], ['apc', 'g', 'c', {}], ['truck', 'b', 'g', {}], ['truck', 'd', 'f', {}], ['truck', 'h', 'i', {}]].map(([kind, p, q, o], k) => {
+      const A = NODES[p], B = NODES[q], L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L, s = L * 0.4;
+      const x = A[0] + ux * s - uz * LANE, z = A[1] + uz * s + ux * LANE, h = Math.atan2(ux, -uz);
+      const v = makeVehicle(scene, add, kind, x, z, h, o);
+      Object.assign(v, { id: k, a: p, b: q, nx: pickNext(p, q), speed: 0, wait: 0, init: true });
+      dynamic.push(v.box); vehicles.push(v);
+      v.snd = { x, y: 1, z, v: 0 }; Sfx.source(kind, v.snd); // os parados estão com o motor desligado
+      return v;
+    });
+    function pickNext(from, at) { const o = adj[at].filter((n) => n !== from); return o.length ? o[Math.floor(Math.random() * o.length)] : from; }
+    const owner = {}; // quem está passando em cada cruzamento
 
     /* ---------- antiaéreas de cano duplo ---------- */
     const aaAt = [[470, -520], [630, -400], [430, -665], [690, -700]];
@@ -351,6 +388,141 @@
       sandbags(x - 4.5, x + 4.5, z - 4.5, z - 3.9, 1.0, 'posição da antiaérea'); sandbags(x - 4.5, x + 4.5, z + 3.9, z + 4.5, 1.0, 'posição da antiaérea');
       sandbags(x - 4.5, x - 3.9, z - 3.9, z + 3.9, 1.0, 'posição da antiaérea'); sandbags(x + 3.9, x + 4.5, z - 3.9, z + 1, 1.0, 'posição da antiaérea');
       return makeAA(scene, add, x, z);
+    });
+
+    /* ---------- o que já ocupa o chão (para entulho e floresta não caírem em cima) ---------- */
+    const OC = 6, occ = new Map();
+    const occAdd = (x, z, r) => { for (let i = Math.floor((x - r) / OC); i <= Math.floor((x + r) / OC); i++) for (let j = Math.floor((z - r) / OC); j <= Math.floor((z + r) / OC); j++) { const k = i + ',' + j; if (!occ.has(k)) occ.set(k, []); occ.get(k).push([x, z, r]); } };
+    const occHit = (x, z, r) => { const L = occ.get(Math.floor(x / OC) + ',' + Math.floor(z / OC)); if (L) for (const [a, b, rr] of L) if (Math.hypot(x - a, z - b) < r + rr) return true; return false; };
+    const trenchNear = (x, z, m) => { const n = Math.ceil(m / C); for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) if (D(ci(x) + a, cj(z) + b) > 0) return true; return false; };
+    vehicles.forEach((v) => occAdd(v.x, v.z, v.static === false ? 0 : 7));
+    tankAt.forEach(([x, z]) => occAdd(x, z, 9));
+    aaAt.forEach(([x, z]) => occAdd(x, z, 8));
+    pillboxes.forEach(([x, z]) => occAdd(x, z, 7));
+    mgNests.forEach(([x, z]) => occAdd(x, z, 4));
+    towers.forEach(([x, z]) => occAdd(x, z, 4));
+    beltTrees.forEach(([x, z]) => occAdd(x, z, 2));
+    rooms.forEach((r) => occAdd((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, Math.hypot(r.x1 - r.x0, r.z1 - r.z0) / 2 + 3));
+    BRIDGES.forEach(([x, z]) => occAdd(x, z, 10));
+    const freeAt = (x, z, r) => x > AREA.x0 + 4 && x < AREA.x1 - 4 && z > AREA.z0 + 4 && z < AREA.z1 - 4 && x > 388 &&
+      !(x > CITY.x0 - 6 && x < CITY.x1 + 6 && z > CITY.z0 - 6 && z < CITY.z1 + 6) && roadDist(x, z) > 5.5 + r && !trenchNear(x, z, r + 1.5) && !occHit(x, z, r);
+
+    /* ---------- entulho: terra jogada da trincheira, tábuas, sacos rasgados, tambores, caixas, pneus, concreto ---------- */
+    const junk = new Merger();
+    const ICO = new THREE.IcosahedronGeometry(1, 1), BAR = new THREE.CylinderGeometry(0.3, 0.3, 0.9, 10), TIRE = new THREE.TorusGeometry(0.42, 0.16, 6, 12), LOG = new THREE.CylinderGeometry(0.16, 0.2, 1, 7);
+    const EARTH = [0x5e5638, 0x675e3e, 0x544c33], WOODC = [0x6e5a3e, 0x5a4a34, 0x7a6644], CONC = [0x8d8a80, 0x7a776e, 0x96928a];
+    const pickC = (a) => a[Math.floor(R() * a.length)];
+    function piece(x, z) { // uma peça de entulho com colisão
+      const t = R();
+      if (t < 0.3) { // monte de terra
+        const r = 0.8 + R() * 1.6, sy = 0.25 + R() * 0.2;
+        junk.add(ICO, mat(x, 0, z, R() * 6, r, r * sy * 1.6, r * (0.7 + R() * 0.5)), pickC(EARTH));
+        add({ type: 'sphere', x, y: -r * 0.55, z, r: r * 0.95, label: 'monte de terra' });
+      } else if (t < 0.48) { // tábuas e vigas caídas
+        const L = 1.5 + R() * 2.5, a = R() * Math.PI, w = 0.25 + R() * 0.15;
+        junk.add(BOXG, mat(x, 0.05 + R() * 0.15, z, a, w, 0.06, L, (R() - 0.5) * 0.25, (R() - 0.5) * 0.2), pickC(WOODC));
+        if (R() < 0.5) junk.add(BOXG, mat(x + (R() - 0.5), 0.12, z + (R() - 0.5), a + (R() - 0.5), w, 0.06, L * 0.8, 0, 0.15), pickC(WOODC));
+      } else if (t < 0.6) { // tambor (de pé ou deitado)
+        const lying = R() < 0.5, col = R() < 0.5 ? 0x3f4a2e : 0x6a3a26;
+        if (lying) { const a = R() * Math.PI; junk.add(BAR, mat(x, 0.3, z, a, 1, 1, 1, Math.PI / 2), col); add({ type: 'box', minX: x - 0.45, maxX: x + 0.45, minY: 0, maxY: 0.6, minZ: z - 0.45, maxZ: z + 0.45, label: 'tambor' }); }
+        else { junk.add(BAR, mat(x, 0.45, z, 0), col); add({ type: 'frustum', x, z, y0: 0, y1: 0.9, r0: 0.3, r1: 0.3, label: 'tambor' }); }
+      } else if (t < 0.72) { // caixas de munição vazias
+        const n = 1 + Math.floor(R() * 3);
+        for (let k = 0; k < n; k++) { const s = 0.5 + R() * 0.4, ox = (R() - 0.5) * 1.2, oz = (R() - 0.5) * 1.2; junk.add(BOXG, mat(x + ox, s * 0.3, z + oz, R() * 3, s, s * 0.6, s * 1.4), R() < 0.5 ? 0x4a5a2a : 0x56502f); }
+        add({ type: 'box', minX: x - 0.9, maxX: x + 0.9, minY: 0, maxY: 0.45, minZ: z - 0.9, maxZ: z + 0.9, label: 'caixas' });
+      } else if (t < 0.8) { // pneus
+        for (let k = 0; k < 1 + Math.floor(R() * 3); k++) junk.add(TIRE, mat(x + (R() - 0.5), 0.16 + k * 0.3, z + (R() - 0.5), 0, 1, 1, 1, Math.PI / 2 + (R() - 0.5) * 0.3), 0x1e1e1e);
+        add({ type: 'box', minX: x - 0.8, maxX: x + 0.8, minY: 0, maxY: 0.5, minZ: z - 0.8, maxZ: z + 0.8, label: 'pneus' });
+      } else if (t < 0.92) { // pedaços de concreto
+        for (let k = 0; k < 3 + Math.floor(R() * 4); k++) { const s = 0.3 + R() * 0.9, ox = (R() - 0.5) * 2.2, oz = (R() - 0.5) * 2.2; junk.add(BOXG, mat(x + ox, s * 0.3, z + oz, R() * 3, s, s * 0.7, s * (0.6 + R() * 0.8), (R() - 0.5) * 0.6, (R() - 0.5) * 0.6), pickC(CONC)); }
+        add({ type: 'sphere', x, y: -0.6, z, r: 1.4, label: 'entulho' });
+      } else { // toras empilhadas
+        const a = R() * Math.PI, L = 3 + R() * 2;
+        for (let k = 0; k < 5; k++) { const lv = k < 3 ? 0 : 1, off = (k < 3 ? k - 1 : k - 3.5) * 0.38; junk.add(LOG, mat(x + Math.cos(a) * off, 0.18 + lv * 0.32, z + Math.sin(a) * off, a, 1, L, 1, Math.PI / 2), 0x5a4532); }
+        add({ type: 'sphere', x, y: -L * 0.32, z, r: L * 0.5, label: 'toras' });
+      }
+      occAdd(x, z, 1.5);
+    }
+    // ao longo das trincheiras (terra e restos jogados para fora)
+    trenchLines.forEach((pts) => {
+      for (let k = 0; k + 1 < pts.length; k += 2) {
+        const [ax, az] = pts[k], [bx, bz] = pts[k + 1], L = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / L, nz = (bx - ax) / L;
+        for (let t = R() * 3; t < L; t += 3 + R() * 4) {
+          if (R() > 0.7 * QL + 0.2) continue;
+          const side = R() < 0.6 ? 1 : -1, off = 2.6 + R() * 2.5;
+          const x = ax + (bx - ax) * t / L + nx * off * side, z = az + (bz - az) * t / L + nz * off * side;
+          if (freeAt(x, z, 1)) piece(x, z);
+        }
+      }
+    });
+    // espalhado pelo campo (perto das crateras, restos de combate)
+    for (let k = 0; k < Math.round(420 * QL); k++) {
+      const x = 390 + R() * (AREA.x1 - 395), z = AREA.z0 + 5 + R() * (AREA.z1 - AREA.z0 - 10);
+      if (freeAt(x, z, 1.5)) piece(x, z);
+    }
+    scene.add(junk.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
+
+    /* ---------- floresta densa (preenche os vazios; esconde o drone, mas os galhos também batem) ---------- */
+    const forest = new Merger();
+    const TRUNK = new THREE.CylinderGeometry(0.6, 1, 1, 7), BLOB = new THREE.IcosahedronGeometry(1, 0), CONE = new THREE.ConeGeometry(1, 1, 8);
+    const GREENS = [0x3e5a2a, 0x4a6230, 0x355024, 0x56683a, 0x2f4a26];
+    // [x0, x1, z0, z1, falhas]: mata fechada nas bordas; bosques ralos entre as linhas A e B
+    const zones = [[395, 588, -736, -606, 0.12], [395, 552, -280, -216, 0.12], [568, 604, -560, -256, 0.12], [616, 706, -559, -256, 0.15], [716, 736, -735, -214, 0.12], [610, 735, -596, -571, 0.12],
+      [398, 552, -412, -296, 0.6], [398, 552, -534, -428, 0.6]];
+    let nTrees = 0;
+    zones.forEach(([x0, x1, z0, z1, gap]) => {
+      const step = 5.2 / Math.sqrt(QL);
+      for (let x = x0; x < x1; x += step) for (let z = z0; z < z1; z += step) {
+        const tx = x + (R() - 0.5) * step * 0.9, tz = z + (R() - 0.5) * step * 0.9;
+        if (R() < gap || !freeAt(tx, tz, 1.6)) continue;
+        const burnt = R() < 0.14, pine = !burnt && R() < 0.35;
+        const h = burnt ? 4 + R() * 6 : 10 + R() * 9, r = 0.18 + R() * 0.16;
+        forest.add(TRUNK, mat(tx, (pine ? h * 0.5 : h * 0.62) / 2, tz, R() * 6, r, pine ? h * 0.5 : h * 0.62, r), burnt ? 0x2b2724 : 0x4a3a2a);
+        add({ type: 'frustum', x: tx, z: tz, y0: 0, y1: pine ? h * 0.5 : h * 0.62, r0: r, r1: r * 0.6, label: burnt ? 'tronco queimado' : 'árvore' });
+        if (pine) { // pinheiro: cone comprido
+          const cr = 1.6 + R() * 1.2;
+          forest.add(CONE, mat(tx, h * 0.62, tz, R() * 6, cr, h * 0.75, cr), pickC(GREENS));
+          add({ type: 'frustum', x: tx, z: tz, y0: h * 0.25, y1: h, r0: cr * 0.9, r1: 0, label: 'árvore' });
+        } else if (!burnt) { // copa larga de 2 a 3 bolos
+          const n = 2 + Math.floor(R() * 2), cr = 2.2 + R() * 1.8;
+          for (let k = 0; k < n; k++) {
+            const a = R() * 6.28, o = k ? cr * 0.6 : 0, bx = tx + Math.cos(a) * o, bz = tz + Math.sin(a) * o, by = h * 0.72 + (k ? -R() * 1.5 : 0.6), rr = cr * (k ? 0.8 : 1);
+            forest.add(BLOB, mat(bx, by, bz, R() * 6, rr, rr * 0.8, rr), pickC(GREENS));
+            add({ type: 'sphere', x: bx, y: by, z: bz, r: rr * 0.85, label: 'árvore' });
+          }
+        }
+        occAdd(tx, tz, 1.6); nTrees++;
+      }
+      if (gap < 0.5) mapItems.areas.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, color: 'rgba(50,80,35,.45)' });
+    });
+    scene.add(forest.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
+
+    /* ---------- cartazes nas paredes do bunker e dos abrigos (prêmio para quem consegue entrar) ---------- */
+    const POSTERS = {
+      'comando': ['SALA DE COMANDO', 'Parabéns, piloto!', 'Você chegou ao coração', 'do bunker.', 'Desafio: pouse na', 'mesa de mapas sem bater.'],
+      'rádio': ['SALA DE RÁDIO', 'O bloqueador (REB) fica aqui:', 'perto dele o vídeo', 'analógico some.', 'Dica: fibra óptica', 'não é bloqueada.'],
+      'alojamento': ['ALOJAMENTO', 'SILÊNCIO', 'tropa descansando', '', 'Escala da guarda:', 'torres 1 a 5 de 4 em 4 h'],
+      'munição': ['PAIOL DE MUNIÇÃO', 'PROIBIDO FUMAR', '', 'Perigo: explosivos', 'Saída de emergência:', 'trincheira leste → linha B'],
+    };
+    const TIPS = [['ABRIGO', 'Cabeça baixa:', 'drones na área!'], ['ABRIGO', 'Voar na trincheira:', 'fique abaixo de 1,5 m'], ['ABRIGO', 'Barulho de hélice?', 'Todos para dentro!'], ['ABRIGO', 'Linha A ↔ linha B', 'pelas ligações', 'norte e sul'], ['ABRIGO', 'Bunker de comando:', 'entrada pela trincheira', 'de comunicação ou', 'pela linha B']];
+    function posterTex(lines) {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 400; const g = c.getContext('2d');
+      g.fillStyle = '#d9cfae'; g.fillRect(0, 0, 512, 400);
+      g.strokeStyle = '#5a4a2a'; g.lineWidth = 10; g.strokeRect(8, 8, 496, 384);
+      g.textAlign = 'center';
+      lines.forEach((t, k) => { g.font = k === 0 ? 'bold 50px Arial' : 'bold 42px Arial'; g.fillStyle = k === 0 ? '#7a1a12' : '#2a2418'; g.fillText(t, 256, k === 0 ? 66 : 82 + k * 54, 480); });
+      const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+    }
+    let tipN = 0;
+    rooms.forEach((r) => {
+      if (r.kind === 'corredor') return;
+      const lines = POSTERS[r.kind] || TIPS[tipN++ % TIPS.length];
+      const small = r.kind === 'abrigo', W = small ? 1.5 : 2.4, H = W * 0.78, y = -r.d + (small ? 1.25 : 1.45);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: posterTex(lines), color: 0xbab3a0 }));
+      if (small) { mesh.position.set(r.x1 - 0.04, y, (r.z0 + r.z1) / 2 + 1.0); mesh.rotation.y = -Math.PI / 2; }
+      else if ((r.z0 + r.z1) / 2 < CB.z) { mesh.position.set((r.x0 + r.x1) / 2, y, r.z0 + 0.04); } // salas ao norte: porta no sul, cartaz no fundo
+      else { mesh.position.set((r.x0 + r.x1) / 2, y, r.z1 - 0.04); mesh.rotation.y = Math.PI; }
+      scene.add(mesh);
     });
 
     /* ---------- mini cidade destruída ---------- */
@@ -406,22 +578,102 @@
     let tAcc = 0;
     function update(dt, drone) {
       tAcc += dt;
-      // patrulha
-      patrol.forEach((v) => {
-        if (v.dead) { if (v.snd) v.snd.v = 0; return; }
-        if (v.stuck) { v.speed = 0; }
-        v.s = (v.s + v.speed * dt) % loopPath.total;
-        const p = loopPath.at(v.s), q = loopPath.at((v.s + 4) % loopPath.total);
-        const hh = Math.atan2(q.x - p.x, -(q.z - p.z));
-        v.h = v.init ? v.h + Sim.angDiff(hh, v.h) * Math.min(1, dt * 1.5) : hh; v.init = true;
-        v.x = p.x; v.z = p.z; v.mesh.position.set(v.x, 0, v.z); v.mesh.rotation.y = -v.h;
-        v.box && aabb(v.box, v.x, v.z, v.h, v.hw, v.hl, 0, v.hh);
-        if (v.snd) { v.snd.x = v.x; v.snd.z = v.z; v.snd.v = v.speed; }
-        if (window.Dust && v.speed > 0) Dust.emit(v.x - Math.sin(v.h) * v.hl, 0.4, v.z + Math.cos(v.h) * v.hl, 10 * QL * dt, { size: 1, grow: 2.5, spread: 1, up: 0.6, life: 3, alpha: 0.28, color: 0x8a7a5a });
-      });
+      traffic.forEach((v) => drive(v, dt));
       vehicles.forEach((v) => { if (v.smokeT > 0) { v.smokeT -= dt; if (window.Dust) Dust.emit(v.x, 2.2, v.z, 6 * QL * dt, { size: 1.2, grow: 4, spread: 0.6, up: 2.5, life: 6, alpha: 0.35, color: 0x2a2a2a, drag: 0.4 }); } });
       combat.update(dt, drone, tAcc);
     }
+    /* Motorista: segue a faixa da direita olhando 8 m à frente (curva suave, tanque gira no lugar), freia atrás
+       de outro veículo, espera o cruzamento ficar livre e, se ficar parado muito tempo (estrada bloqueada por um
+       veículo destruído), dá meia-volta. */
+    function drive(v, dt) {
+      if (v.dead || v.stuck) { v.speed = 0; if (v.snd) v.snd.v = 0; release(v); return; }
+      let A = NODES[v.a], B = NODES[v.b];
+      let L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L;
+      let s = (v.x - A[0]) * ux + (v.z - A[1]) * uz;
+      if (s > L - 2.5) { // chegou: próxima estrada
+        v.a = v.b; v.b = v.nx; v.nx = pickNext(v.a, v.b);
+        A = NODES[v.a]; B = NODES[v.b]; L = Math.hypot(B[0] - A[0], B[1] - A[1]); ux = (B[0] - A[0]) / L; uz = (B[1] - A[1]) / L;
+        s = (v.x - A[0]) * ux + (v.z - A[1]) * uz;
+      }
+      const rem = L - s;
+      // ponto alvo na faixa da direita
+      let tx, tz;
+      if (rem > LOOK) { tx = A[0] + ux * (s + LOOK) - uz * LANE; tz = A[1] + uz * (s + LOOK) + ux * LANE; }
+      else {
+        const N = NODES[v.nx], L2 = Math.hypot(N[0] - B[0], N[1] - B[1]) || 1, wx = (N[0] - B[0]) / L2, wz = (N[1] - B[1]) / L2, k = LOOK - rem;
+        tx = B[0] + wx * k - wz * LANE; tz = B[1] + wz * k + wx * LANE;
+      }
+      const want = Math.atan2(tx - v.x, -(tz - v.z)), dh = Sim.angDiff(want, v.h);
+      let vmax = VMAX[v.kind];
+      if (Math.abs(dh) > 1.0) vmax = 0;                           // curva fechada: gira quase parado
+      else if (Math.abs(dh) > 0.35) vmax = Math.min(vmax, 3);
+      // outro veículo na frente (na mesma faixa)
+      const fx = Math.sin(v.h), fz = -Math.cos(v.h);
+      // olha na direção do caminho (inclusive na curva), não só para onde o nariz aponta
+      const tl = Math.hypot(tx - v.x, tz - v.z) || 1, px = (tx - v.x) / tl, pz = (tz - v.z) / tl;
+      let headOn = null;
+      for (const o of vehicles) {
+        if (o === v) continue;
+        const dx = o.x - v.x, dz = o.z - v.z;
+        if (dx > 30 || dx < -30 || dz > 30 || dz < -30) continue;
+        for (const [ax, az] of [[px, pz], [fx, fz]]) {
+          const al = dx * ax + dz * az, lat = dx * -az + dz * ax;
+          const rel = Math.abs(Math.sin(o.h - Math.atan2(ax, -az))), wide = v.hw + o.hw * (1 - rel) + o.hl * rel + 0.5;
+          if (al > 0 && al < 24 && Math.abs(lat) < wide) {
+            vmax = Math.min(vmax, Math.max(0, (al - (v.hl + o.hl + 2.5)) * 0.6));
+            if (al < 14 && !o.dead && !o.stuck && Math.cos(o.h - v.h) < -0.5) headOn = o; // frente a frente
+          }
+        }
+      }
+      // cruzamento: só um por vez
+      const own = owner[v.b];
+      if (rem < 16) {
+        if (own && own !== v && Math.hypot(own.x - B[0], own.z - B[1]) < 15 && !own.dead && !own.stuck) { if (rem > 12) vmax = Math.min(vmax, Math.max(0, (rem - 13) * 0.8)); }
+        else owner[v.b] = v;
+      }
+      if (owner[v.a] === v && s > 12) owner[v.a] = null;
+      // parado muito tempo: estrada bloqueada → meia-volta
+      v.wait = vmax < 0.3 && Math.abs(dh) < 1.0 ? v.wait + dt : 0;
+      // frente a frente: o de número menor cede logo; estrada bloqueada: meia-volta depois de um tempo
+      if ((headOn && v.id < headOn.id && v.wait > 1.5) || v.wait > 7 + v.id) { release(v); const t = v.a; v.a = v.b; v.b = t; v.nx = pickNext(v.a, v.b); v.wait = 0; }
+      // move
+      v.speed += Math.max(-4 * dt, Math.min(1.2 * dt, vmax - v.speed));
+      const turn = (v.kind === 'truck' ? 0.25 : 0.4) + v.speed / 9;
+      const nh = v.h + Math.max(-turn * dt, Math.min(turn * dt, dh));
+      const nx = v.x + Math.sin(nh) * v.speed * dt, nz = v.z - Math.cos(nh) * v.speed * dt;
+      // garantia: nunca entra em outro veículo (caixas giradas); se o passo encostar, não anda
+      if (!overlapsAny(v, nx, nz, nh)) { v.x = nx; v.z = nz; v.h = nh; }
+      else if (!overlapsAny(v, v.x, v.z, nh)) { v.h = nh; v.speed = 0; }
+      else v.speed = 0;
+      v.mesh.position.set(v.x, 0, v.z); v.mesh.rotation.y = -v.h;
+      aabb(v.box, v.x, v.z, v.h, v.hw, v.hl, 0, v.hh);
+      if (v.snd) { v.snd.x = v.x; v.snd.z = v.z; v.snd.v = v.speed + (Math.abs(dh) > 1 ? 2 : 0); }
+      if (window.Dust && v.speed > 0.5) Dust.emit(v.x - fx * v.hl, 0.4, v.z - fz * v.hl, 8 * QL * dt * Math.min(1, v.speed / 5), { size: 1, grow: 2.5, spread: 1, up: 0.6, life: 3, alpha: 0.28, color: 0x8a7a5a });
+    }
+    // retângulos girados se tocam? (teste dos eixos separadores, com 0,3 m de folga)
+    function corners(x, z, h, hw, hl) { const c = Math.cos(h), s = Math.sin(h); return [[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]].map(([a, b]) => [x + a * c - b * s, z + a * s + b * c]); }
+    function obb(ax, az, ah, ahw, ahl, b) {
+      const A = corners(ax, az, ah, ahw + 0.3, ahl + 0.3), B = corners(b.x, b.z, b.h, b.hw, b.hl);
+      for (const h of [ah, ah + Math.PI / 2, b.h, b.h + Math.PI / 2]) {
+        const ux = Math.cos(h), uz = Math.sin(h);
+        let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+        for (const [x, z] of A) { const p = x * ux + z * uz; a0 = Math.min(a0, p); a1 = Math.max(a1, p); }
+        for (const [x, z] of B) { const p = x * ux + z * uz; b0 = Math.min(b0, p); b1 = Math.max(b1, p); }
+        if (a1 < b0 || b1 < a0) return false;
+      }
+      return true;
+    }
+    function overlapsAny(v, x, z, h) {
+      for (const o of vehicles) {
+        if (o === v || Math.abs(o.x - x) > 12 || Math.abs(o.z - z) > 12) continue;
+        if (!obb(x, z, h, v.hw, v.hl, o)) continue;
+        // já encostado: só deixa o passo que afasta
+        if (!obb(v.x, v.z, v.h, v.hw, v.hl, o) || Math.hypot(x - o.x, z - o.z) <= Math.hypot(v.x - o.x, v.z - o.z)) return true;
+      }
+      return false;
+    }
+    function release(v) { for (const k in owner) if (owner[k] === v) owner[k] = null; }
+
     // soldados perto do drone entram na colisão
     const near = [];
     function extraDynamic(drone) {
@@ -436,7 +688,8 @@
       }
       return near;
     }
-    return { jam, jammers, dynamic, update, extraDynamic, spots, area: AREA, hole: HOLE, combat, vehicles, soldiers, aas, rooms, city, nPit, nWall, impact: (p, v, k) => combat.impact(p, v, k) };
+    const touching = (a, b) => obb(a.x, a.z, a.h, a.hw - 0.3, a.hl - 0.3, b); // para os testes
+    return { jam, jammers, traffic, nTrees, touching, dynamic, update, extraDynamic, spots, area: AREA, hole: HOLE, combat, vehicles, soldiers, aas, rooms, city, nPit, nWall, impact: (p, v, k) => combat.impact(p, v, k) };
   }
 
   /* ================= cerca ================= */
@@ -520,7 +773,7 @@
         const bx = x + Math.sin(h) * 5.7, bz = z - Math.cos(h) * 5.7;
         add({ type: 'seg', ax: x, ay: 1.72, az: z, bx, by: o.wreck ? 2.9 : 1.6, bz, r: 0.12, label: 'canhão do tanque' });
       }
-    } else { v.box = { type: 'box', label: kind === 'tank' ? 'tanque' : 'blindado' }; aabb(v.box, x, z, h, dims.hw, dims.hl, 0, dims.hh); }
+    } else { v.box = { type: 'box', label: kind === 'tank' ? 'tanque' : kind === 'apc' ? 'blindado' : 'caminhão militar' }; aabb(v.box, x, z, h, dims.hw, dims.hl, 0, dims.hh); }
     return v;
   }
   // caixa alinhada aos eixos que cobre um retângulo girado
