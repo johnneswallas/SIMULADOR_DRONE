@@ -271,7 +271,8 @@
       }
       add({ type: 'box', minX: x0, maxX: x1, minY: 0, maxY: h, minZ: z0, maxZ: z1, label: label || 'sacos de areia' });
     };
-    const fireBays = bays.filter((b, k) => b.dir === 'z' && k % 3 === 1);
+    // posições de tiro (soldado em cima do caixote); não no lance que tem a entrada de um abrigo (o teto passa por cima)
+    const fireBays = bays.filter((b, k) => b.dir === 'z' && k % 3 === 1 && !(b.side === 0 && k % 4 === 0));
     fireBays.forEach((b) => { const fx = HOLE.x0 + ci(b.x) * C; sandbags(fx - 0.6, fx, b.z - 2, b.z + 2, 0.66); });
     // bunkers seguros (sem teto): paredes de sacos de areia, entrada pelo oeste, heliponto no meio.
     // Lá dentro ninguém atira no drone; pousar com os motores desligados recarrega a carga.

@@ -337,19 +337,20 @@
       piece(s, L, y0, y1);
     }
     // casa retangular aberta: porta na frente (+z), janelas nos lados e atrás; telhado de duas águas (cumeeira em x)
-    function house(x, z, w, d, H, y0, wallCol, roofCol, label, rh) {
+    function house(x, z, w, d, H, y0, wallCol, roofCol, label, rh, noRoof) {
       const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2, t = 0.22, wy = y0 + 1.0, wy1 = y0 + 2.0;
       wall(x0, z1, x1, z1, y0, y0 + H, t, wallCol, label, [[w / 2 - 0.85, w / 2 + 0.85, y0, y0 + 2.3]]);              // frente: vão da porta
       wall(x0, z0, x1, z0, y0, y0 + H, t, wallCol, label, [[w / 2 - 0.7, w / 2 + 0.7, wy, wy1]]);                       // fundos: janela
       wall(x0, z0 + t / 2, x0, z1 - t / 2, y0, y0 + H, t, wallCol, label, [[d / 2 - 0.65, d / 2 + 0.65, wy, wy1]]);      // lados: janela
       wall(x1, z0 + t / 2, x1, z1 - t / 2, y0, y0 + H, t, wallCol, label, [[d / 2 - 0.65, d / 2 + 0.65, wy, wy1]]);
+      mapItems.boxes.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 });
+      if (noRoof) return;
       rh = rh || d * 0.38;
       const ov = 0.5, half = d / 2 + ov, len = Math.hypot(half, rh), a = Math.atan2(rh, half), E = y0 + H;
       m.add(BOX, mat(x, E + rh / 2, z + half / 2, 0, w + 2 * ov, 0.14, len, a), roofCol);
       m.add(BOX, mat(x, E + rh / 2, z - half / 2, 0, w + 2 * ov, 0.14, len, -a), roofCol);
       for (const xe of [x0, x1]) m.triangle([xe, E, z1], [xe, E, z0], [xe, E + rh, z], wallCol), m.triangle([xe, E, z0], [xe, E, z1], [xe, E + rh, z], wallCol);
       add({ type: 'roof', x0: x0 - ov, x1: x1 + ov, z0: z - half, z1: z + half, zc: z, y0: E, y1: E + rh, label: 'telhado' });
-      mapItems.boxes.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 });
     }
 
     /* ---- cabanas de madeira no bosque ---- */
@@ -363,9 +364,14 @@
 
     /* ---- casa da bruxa: torta, roxa, telhado em cone ---- */
     { const x = -745, z = -300;
-      house(x, z, 6, 6, 3.2, 0, 0x4a3a5a, 0x2a1a3a, 'casa da bruxa', 0.01);
-      m.add(new THREE.ConeGeometry(5.2, 6.5, 9), mat(x, 3.2 + 3.25, z, 0.3, 1, 1, 1, 0.08, -0.12), 0x2a1a3a);
-      add({ type: 'frustum', x, z, y0: 3.2, y1: 9.7, r0: 5.0, r1: 0, label: 'telhado da casa da bruxa' });
+      house(x, z, 6, 6, 3.2, 0, 0x4a3a5a, 0x2a1a3a, 'casa da bruxa', 0, true);
+      // chapéu de bruxa: aba larga apoiada nas paredes e cone com a ponta torta
+      m.add(new THREE.CylinderGeometry(5.0, 5.0, 0.25, 16), mat(x, 3.32, z), 0x2a1a3a);
+      m.add(new THREE.ConeGeometry(4.2, 5.2, 12, 1, true), mat(x, 3.45 + 2.6, z), 0x2a1a3a);
+      m.add(new THREE.ConeGeometry(1.0, 2.2, 8), mat(x + 0.5, 3.45 + 5.2 + 0.6, z, 0, 1, 1, 1, 0, -0.5), 0x2a1a3a);
+      m.add(new THREE.CylinderGeometry(4.25, 4.25, 0.5, 16, 1, true), mat(x, 3.75, z), 0x9a6a20); // fita do chapéu
+      add({ type: 'frustum', x, z, y0: 3.2, y1: 3.45, r0: 5.0, r1: 5.0, label: 'telhado da casa da bruxa' });
+      add({ type: 'frustum', x, z, y0: 3.45, y1: 8.65, r0: 4.2, r1: 0, label: 'telhado da casa da bruxa' });
       m.add(new THREE.SphereGeometry(0.9, 12, 8), mat(x + 2.2, 0.55, z + 4.5, 0, 1, 0.6, 1), 0x222222); // caldeirão
       add({ type: 'sphere', x: x + 2.2, y: 0.55, z: z + 4.5, r: 0.9, label: 'caldeirão' });
       for (let k = 0; k < 6; k++) { const a = k * 1.05, r = 6.5; m.add(new THREE.SphereGeometry(0.35, 8, 6), mat(x + Math.cos(a) * r, 0.3, z + Math.sin(a) * r), 0xe07a20); } // abóboras

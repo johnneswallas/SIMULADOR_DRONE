@@ -79,7 +79,7 @@
       if (d.armed) { d.armed = false; emit(d, 'motors', 'DESARMADO'); }
       else if (cfg.thrMode === 'direct' && thr01 > 0.08) emit(d, 'warn', 'Para armar, abaixe o acelerador');
       else if (d.failsafe) emit(d, 'warn', 'Sem sinal do rádio: não arma');
-      else { d.armed = true; d.state = 'flying'; emit(d, 'motors', 'ARMADO — cuidado, sem estabilização (ACRO)'); }
+      else { d.armed = true; d.armHold = true; d.state = 'flying'; emit(d, 'motors', 'ARMADO — cuidado, sem estabilização (ACRO)'); }
     }
     if (d.failsafe && d.armed) { d.armed = false; emit(d, 'warn', 'FAILSAFE: perdeu o rádio, motores cortados'); }
     if (!d.armed) { thr01 = 0; if (!d.airborne) d.state = 'off'; }
@@ -98,6 +98,10 @@
       tz = -rate(input.roll, cfg.rcCenter, cfg.rcMax, cfg.rcExpo) * DEG;
     }
     if (!d.armed) { tx = ty = tz = 0; }
+    // acabou de armar (ex.: com as alavancas nos cantos do CSC) ou parado no chão em marcha lenta: não gira.
+    // Só obedece as alavancas de giro depois que elas voltam para perto do meio.
+    if (d.armHold && Math.abs(input.yaw) < 0.15 && Math.abs(input.pitch) < 0.15 && Math.abs(input.roll) < 0.15) d.armHold = false;
+    if (d.armHold || (!d.airborne && thr01 <= 0.12)) { tx = ty = tz = 0; d.w.x *= 0.5; d.w.y *= 0.5; d.w.z *= 0.5; }
     // aceleração angular limitada (mais pesado = mais lento para girar); "airmode" mantém o controle sem acelerador
     const aMax = (d.armed ? 110 : 0) * (2.0 / m), aYaw = (d.armed ? 30 : 0) * (2.0 / m), tau = 0.03 + 0.012 * m;
     const acc = (cur, tgt, amax) => { const a = Math.max(-amax, Math.min(amax, (tgt - cur) / tau)); return cur + a * dt; };
