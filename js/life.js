@@ -212,7 +212,7 @@
       if (w.kind === 'line') { p.len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]); p.s = R() * p.len; p.dir = R() < 0.5 ? 1 : -1; }
       else if (w.kind === 'loop') { // circuito fechado (pista em volta do lago): corredores e quem caminha
         if (!w.cum) { w.cum = [0]; for (let k = 1; k <= w.pts.length; k++) { const a = w.pts[k - 1], b = w.pts[k % w.pts.length]; w.cum.push(w.cum[k - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); } }
-        p.len = w.cum[w.cum.length - 1]; p.s = R() * p.len; p.dir = w.dir || (R() < 0.5 ? 1 : -1); if (w.speed) p.speed = w.speed * (0.92 + R() * 0.16); p.off = (R() - 0.5) * (w.width || 1.6);
+        p.len = w.cum[w.cum.length - 1]; p.s = w.s0 != null ? w.s0 : R() * p.len; p.dir = w.dir || (R() < 0.5 ? 1 : -1); if (w.speed) p.speed = w.speed * (w.pair ? 1 : 0.92 + R() * 0.16); p.off = w.off != null ? w.off : (R() - 0.5) * (w.width || 1.6);
       }
       else if (w.kind === 'circle') { p.s = R() * Math.PI * 2; p.speed *= 0.8; p.dir = w.dir; }
       else if (w.kind === 'fixed') { p.x = w.cur.x; p.z = w.cur.z; }

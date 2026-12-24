@@ -282,11 +282,17 @@
     fun.paths.forEach((pp, k) => { const back = pp.concat(pp.slice(1, -1).reverse()); for (let i = 0; i < (k < 4 ? 2 : 1); i++) walkers.push({ kind: 'loop', pts: back, speed: 1.1 + R() * 0.4, width: 1.0, y: 0.04, kid: R() < 0.25 }); });
     LAWNS.slice(3).forEach((l) => { for (let i = 0; i < Math.round(4 * QL + 1); i++) walkers.push({ kind: 'area', area: { x0: l.x - l.r * 0.6, x1: l.x + l.r * 0.6, z0: l.z - l.r * 0.6, z1: l.z + l.r * 0.6 }, kid: R() < 0.4 }); });
 
+    // casal passeando com o cachorro (lado a lado, mesmo passo)
+    walkers.push({ kind: 'loop', pts: loop, speed: 1.2, dir: 1, s0: 40, off: -0.4, pair: true, dog: true, shirt: 0x8e44ad, y: 0.04 },
+      { kind: 'loop', pts: loop, speed: 1.2, dir: 1, s0: 40, off: 0.4, pair: true, shirt: 0x16a085, y: 0.04 });
     /* ---------- barcos: jet ski em oito e barco em volta ---------- */
     const boats = buildBoats(scene, dynamic);
 
     /* ---------- bichos: cachorros, pombos, pássaros voando e patos ---------- */
     const fauna = buildFauna(scene, dynamic, R, { LAWNS, loop, plaza: GAZ, kiosk: KQ, trees });
+
+    /* ---------- ciclistas, skatista, pedalinhos e placas ---------- */
+    const extra = ParkExtra.build(scene, add, dynamic, { trail, LAKE, GAZ, entries, AREA, CA: fun.CA, PG: fun.PG });
 
     /* ---------- lugares de decolagem ---------- */
     const spotList = [
@@ -305,6 +311,7 @@
       boats.update(dt, time, drone);
       fun.update(time);
       fauna.update(dt, time, drone);
+      extra.update(dt);
     }
     // alvos para a filmagem
     const targets = {
@@ -312,6 +319,7 @@
       jetski: () => ({ x: boats.jet.x, y: 1.0, z: boats.jet.z, label: 'Jet ski', v: boats.jet.v }),
       boat: () => ({ x: boats.boat.x, y: 1.2, z: boats.boat.z, label: 'Barco', v: boats.boat.v, h: boats.boat.h }),
       gazebo: () => ({ x: GAZ.x, y: 3.2, z: GAZ.z, label: 'Coreto' }),
+      ...extra.targets,
     };
     return { dynamic, walkers, trees: smallTrees, update, attach, spots: spotList, inLake, targets, gazebo: GAZ, lake: LAKE, area: AREA };
   }
@@ -628,7 +636,19 @@
     /* ---- cachorros: acompanham o dono; drone baixo perto = correm atrás latindo ---- */
     // praças das cidades: chafariz e praça arborizada do centro, coreto da cidadezinha (anel livre em volta do meio)
     const SITES = [{ x: 130, z: -130, ri: 5.6, r: 9.5 }, { x: 160, z: -190, ri: 5, r: 8.5 }, { x: 400, z: -34.5, ri: 5.6, r: 11 }];
-    const inSite = (st) => { const a = Math.random() * 6.28, rr = st.ri + Math.random() * (st.r - st.ri); return [st.x + Math.cos(a) * rr, st.z + Math.sin(a) * rr]; };
+    // ponto da praça para o cachorro ir, com o caminho livre (poste, banco, árvore)
+    const inSite = (st, fx, fz) => {
+      let q = null;
+      for (let k = 0; k < 10; k++) {
+        const a = Math.random() * 6.28, rr = st.ri + Math.random() * (st.r - st.ri);
+        q = [st.x + Math.cos(a) * rr, st.z + Math.sin(a) * rr];
+        if (fx == null) break;
+        let ok = !U.blocked(q[0], q[1], 0.4, 0.5);
+        for (let t = 0.4; t < 0.99 && ok; t += 0.2) if (U.blocked(fx + (q[0] - fx) * t, fz + (q[1] - fz) * t, 0.4, 0.45)) ok = false;
+        if (ok) break;
+      }
+      return q;
+    };
     const NPD = U.quality === 'leve' ? 4 : 6, ND = NPD + 5;
     const dogCols = [0xc89b5c, 0x3a2a1e, 0xf1e6d0, 0x8a5a2b, 0x222222, 0xd9b07a];
     const dogParts = instParts([
@@ -723,7 +743,7 @@
           const dd = Math.hypot(tx - d.x, tz - d.z); sp = dd > 0.4 ? Math.min(4.5, dd * 1.8) : 0;
         } else {
           d.wait -= dt;
-          if (d.wait <= 0 && Math.hypot(d.tx - d.x, d.tz - d.z) < 0.6) { if (d.site) { const q = inSite(d.site); d.tx = q[0]; d.tz = q[1]; } else { const l = P.LAWNS[i % P.LAWNS.length]; d.tx = l.x + (Math.random() - 0.5) * l.r * 1.5; d.tz = l.z + (Math.random() - 0.5) * l.r * 1.5; } d.wait = 2 + Math.random() * 6; if (Math.random() < 0.15) Sfx.bark(d.x, 0.6, d.z, d.big); }
+          if (d.wait <= 0 && Math.hypot(d.tx - d.x, d.tz - d.z) < 0.6) { if (d.site) { const q = inSite(d.site, d.x, d.z); d.tx = q[0]; d.tz = q[1]; } else { const l = P.LAWNS[i % P.LAWNS.length]; d.tx = l.x + (Math.random() - 0.5) * l.r * 1.5; d.tz = l.z + (Math.random() - 0.5) * l.r * 1.5; } d.wait = 2 + Math.random() * 6; if (Math.random() < 0.15) Sfx.bark(d.x, 0.6, d.z, d.big); }
           tx = d.tx; tz = d.tz; sp = d.wait > 0 ? 0 : Math.random() < 0.002 ? 0 : 2.8;
           if (d.wait > 0) sp = 0;
           if (Math.hypot(d.tx - d.x, d.tz - d.z) > 0.6 && d.wait <= 0) sp = 2.8;
@@ -732,7 +752,8 @@
           const want = headingOf(tx - d.x, tz - d.z);
           d.h = angTo(d.h, want, Math.min(1, dt * 6));
           const nx = d.x + Math.sin(d.h) * sp * dt, nz = d.z - Math.cos(d.h) * sp * dt;
-          if (!inLake(nx, nz, 0.98) && !U.blocked(nx + Math.sin(d.h) * 0.4, nz - Math.cos(d.h) * 0.4, 0.45, 0.18)) { d.x = nx; d.z = nz; } else if (!d.owner || chase) d.tx = d.x, d.tz = d.z;
+          const inside = U.blocked(d.x, d.z, 0.45, 0.18); // nasceu dentro de um banco: deixa sair
+          if (!inLake(nx, nz, 0.98) && (inside || !U.blocked(nx + Math.sin(d.h) * 0.4, nz - Math.cos(d.h) * 0.4, 0.45, 0.18))) { d.x = nx; d.z = nz; } else if (!d.owner || chase) d.tx = d.x, d.tz = d.z;
           if (d.owner && !chase && Math.hypot(tx - d.x, tz - d.z) > 12) { d.x = tx; d.z = tz; } // não fica para trás
         }
         d.v += (sp - d.v) * Math.min(1, dt * 5);

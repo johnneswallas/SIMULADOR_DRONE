@@ -739,7 +739,7 @@
         flushEvents();
         acc -= STEP;
       }
-      if (Exercises.type() === 'film') { const fm = Filming.frame(dt, { drone, gimbal, aspect: camera.aspect }); if (fm) HUD.toast(fm.msg, fm.big ? 7 : 3); }
+      if (Exercises.type() === 'film') { const fm = Filming.frame(dt, { drone, gimbal, aspect: camera.aspect, zoom }); if (fm) HUD.toast(fm.msg, fm.big ? 7 : 3); }
       // sensores de obstáculo
       senseObstacles(dt);
       nearest = settings.avoid !== 'off' && avoid.close != null ? Math.max(0, avoid.close - Sim.RADIUS) : null;

@@ -30,7 +30,7 @@ const puppeteer = require('puppeteer-core');
       // bichos e pessoas um dentro do outro
       const A = dyn.filter((o) => o.type === 'sphere' || o.type === 'frustum');
       for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) {
-        const a = A[i], b = A[j]; if (a.label !== b.label) continue;
+        const a = A[i], b = A[j]; if (a.label !== b.label || (a.y || 0) < -10 || (b.y || 0) < -10) continue; // y -50 = guardado (pombo pousado)
         const ra = a.type === 'sphere' ? a.r : a.r0, rb = b.type === 'sphere' ? b.r : b.r0;
         if (Math.hypot(a.x - b.x, a.z - b.z) < (ra + rb) * 0.6 && Math.abs((a.y || 0) - (b.y || 0)) < 0.5) over[a.label] = (over[a.label] || 0) + 1;
       }
