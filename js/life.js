@@ -215,6 +215,7 @@
         p.len = w.cum[w.cum.length - 1]; p.s = R() * p.len; p.dir = w.dir || (R() < 0.5 ? 1 : -1); if (w.speed) p.speed = w.speed * (0.92 + R() * 0.16); p.off = (R() - 0.5) * (w.width || 1.6);
       }
       else if (w.kind === 'circle') { p.s = R() * Math.PI * 2; p.speed *= 0.8; p.dir = w.dir; }
+      else if (w.kind === 'fixed') { p.x = w.cur.x; p.z = w.cur.z; }
       else {
         for (let k = 0; k < 20; k++) { p.x = w.area.x0 + R() * (w.area.x1 - w.area.x0); p.z = w.area.z0 + R() * (w.area.z1 - w.area.z0); if (!U.blocked(p.x, p.z, 1, 0.35)) break; }
         p.tx = p.x; p.tz = p.z;
@@ -404,6 +405,9 @@
           p.nx = Math.cos(p.s); p.nz = Math.sin(p.s);
           p.h = headingOf(-Math.sin(p.s) * p.dir, Math.cos(p.s) * p.dir);
           p.moving = true;
+        } else if (w.kind === 'fixed') { // sentado no piquenique, no balanço, na gangorra, no gira-gira (posição vem do parque)
+          const c = w.cur; p.x = c.x; p.z = c.z; p.y = c.y || 0; p.h = c.h || 0; p.pose = c.pose; p.moving = !!c.walk; p.pause = 0;
+          p.px = p.x; p.pz = p.z; return;
         } else {
           const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
           if (p.moving) {
@@ -428,6 +432,16 @@
         }
         if (p.moving) p.phase += p.speed * dt * 5.5;
         const sw = p.moving ? Math.sin(p.phase) * 0.55 : 0;
+        if (p.w.kind === 'fixed') { p.x = p.w.cur.x; p.z = p.w.cur.z; } // não é empurrado
+        if (p.pose === 'sit') { // sentado: quadril quase no chão (ou no assento), pernas para a frente
+          setBase(p.x, p.y - 0.72 * p.k, p.z, p.h, p.k);
+          part(pTorso, i, 0, 1.16, 0, 0, 0.2, 0.33, 0.13);
+          part(pHead, i, 0, 1.62, 0); part(pHair, i, 0, 1.635, 0.005);
+          part(pLeg, i * 2, -0.1, 0.84, 0, 1.45); part(pLeg, i * 2 + 1, 0.1, 0.84, 0, 1.45);
+          part(pArm, i * 2, -0.25, 1.41, 0, 0.5); part(pArm, i * 2 + 1, 0.25, 1.41, 0, 0.5);
+          p.obs.x = p.x; p.obs.z = p.z; Sim.addBounds(p.obs);
+          return;
+        }
         setBase(p.x, p.y, p.z, p.h, p.k);
         part(pTorso, i, 0, 1.16, 0, 0, 0.2, 0.33, 0.13);
         part(pHead, i, 0, 1.62, 0); part(pHair, i, 0, 1.635, 0.005);
