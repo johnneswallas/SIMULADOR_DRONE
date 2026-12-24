@@ -318,6 +318,9 @@
     snapCamera();
   }
   function startExercise(t) {
+    // missões dos drones de trabalho: já troca para o drone certo
+    const need = window.Missions && Missions.MODEL[t];
+    if (need && settings.model !== need) { settings.model = need; lastModel = need; saveSettings(); const sel = $('sModel'); if (sel) sel.value = need; HUD.toast('Drone trocado para ' + Sim.MODELS[need].short + ' para esta missão', 3); }
     Exercises.start(t, world);
     view = settings.view;
     resetFlight();
@@ -549,6 +552,11 @@
       else { drone.spray = !drone.spray; HUD.toast(drone.spray ? 'Pulverizando (16 L/min)' : 'Pulverização desligada', 1.5); }
     } else if (b.photo.edge && !isFpv() && settings.djiLoad === 'drop') {
       if (drone.bombs > 0) dropBomb(); else HUD.toast(drone.pay === 0 && !(drone.bombs > 0) && (BOMBS[settings.model] || 0) ? 'Sem granadas: recomece o voo para recarregar' : (Sim.MODELS[settings.model].short + ' não leva granadas'), 2);
+    } else if (b.photo.edge && Exercises.type() === 'inspect') { // inspeção: a foto é avaliada (não vai para o disco)
+      const r = Missions.photo({ drone, gimbal, aspect: camera.aspect });
+      const fl = $('flash'); fl.style.transition = 'none'; fl.style.opacity = 0.75; void fl.offsetWidth; fl.style.transition = 'opacity .35s'; fl.style.opacity = 0;
+      Sound.shutter(settings);
+      if (r) HUD.toast(r.msg, r.big ? 7 : 3.5);
     } else if (b.photo.edge) photoReq = true;
 
     if (isFpv()) { // FPV: um toque arma/desarma; não tem GPS (sem voltar para casa nem frear)

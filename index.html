@@ -256,7 +256,7 @@ body.craft-fpv.vfpv #vnoise, body.camlost #vnoise { display: block; }
 body.craft-fpv #hud .top, body.craft-fpv #hud .dside, body.craft-fpv #navd, body.craft-fpv #camInfo, body.craft-fpv #gimbal, body.craft-fpv #hBattBar { display: none !important; }
 body.craft-fpv.vfpv #view { filter: saturate(.8) contrast(1.08) brightness(1.03); }
 .fpvset { display: none; } body.craft-fpv .fpvset, body.model-fpv .fpvset { display: block; }
-#tankInfo { position: fixed; left: 50%; top: 52px; transform: translateX(-50%); background: rgba(0,0,0,.5); color: #fff; padding: 4px 12px; border-radius: 8px; font: 600 14px system-ui, sans-serif; pointer-events: none; z-index: 5; }
+#tankInfo { position: fixed; left: 50%; top: 88px; transform: translateX(-50%); background: rgba(0,0,0,.5); color: #fff; padding: 4px 12px; border-radius: 8px; font: 600 14px system-ui, sans-serif; pointer-events: none; z-index: 5; }
 </style>
 </head>
 <body>
@@ -328,6 +328,8 @@ body.craft-fpv.vfpv #view { filter: saturate(.8) contrast(1.08) brightness(1.03)
       <button class="big" data-ex="course"><b>Campo de treinamento</b><span>20 checkpoints: slalom, túnel, janela, cubo, órbita, mergulho</span></button>
       <button class="big" data-ex="timed"><b>Contra o relógio</b><span>Checkpoints pelo mapa todo; cada um dá mais tempo</span></button>
       <button class="big" id="bFpv"><b>Drone FPV de ataque</b><span>7" em modo acro, com ogiva, sem GPS: voe para a zona de guerra e acerte os pontos fracos</span></button>
+      <button class="big" data-ex="spray"><b>Pulverização (Agras)</b><span>Cubra o talhão de soja sem desperdiçar; reabasteça na base</span></button>
+      <button class="big" data-ex="inspect"><b>Inspeção da linha (Matrice 350)</b><span>Fotos de perto dos isoladores e topos das torres de alta tensão</span></button>
       <button class="big" data-ex="film"><b>Filmagem no parque</b><span>4 planos com nota: seguir o corredor, órbita no coreto, jet ski e travelling do barco</span></button>
       <button class="big" data-panel="pPad"><b>Manete</b><span>Testar e configurar os botões e as alavancas</span></button>
       <button class="big" data-panel="pSet"><b>Ajustes</b><span>Vento, colisões, modo das alavancas, sensibilidade</span></button>
@@ -580,6 +582,7 @@ body.craft-fpv.vfpv #view { filter: saturate(.8) contrast(1.08) brightness(1.03)
 <script src="js/filming.js"></script>
 <script src="js/fpv.js"></script>
 <script src="js/craft.js"></script>
+<script src="js/missions.js"></script>
 <script src="js/exercises.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/pilotfig.js"></script>

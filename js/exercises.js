@@ -4,7 +4,9 @@
   const bk = (k) => (window.Profiles ? Profiles.key(k) : k); // recorde de cada piloto
 
   const C_NOW = 0x2ee86b, C_NEXT = 0xff9f1c;
-  const NAMES = { free: 'Voo livre', rings: 'Percurso de argolas', landing: 'Pouso de precisão', course: 'Campo de treinamento', timed: 'Contra o relógio', film: 'Filmagem no parque' };
+  const NAMES = { free: 'Voo livre', rings: 'Percurso de argolas', landing: 'Pouso de precisão', course: 'Campo de treinamento', timed: 'Contra o relógio', film: 'Filmagem no parque', spray: 'Pulverização (Agras)', inspect: 'Inspeção da linha (Matrice 350)' };
+  const isMission = () => type === 'spray' || type === 'inspect';
+  let lastD = null;
   // pontos espalhados pelo mapa para o contra o relógio
   const BEACONS = [
     [0, 10, -30, 'Campo da base'], [130, 14, -130, 'Praça do chafariz'], [85, 9, -175, 'Rua do centro'], [70, 21, -100, 'Heliponto'],
@@ -67,6 +69,7 @@
     beacon = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 120, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0x4df0ff, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     beacon.visible = false;
     scene.add(beacon);
+    if (window.Missions) Missions.init(scene, w);
   }
 
   function start(t) {
@@ -80,9 +83,10 @@
       cur = near[Math.floor(Math.random() * near.length)];
     } else cur = null;
     if (type === 'film') Filming.start(world);
+    if (window.Missions) { if (isMission()) Missions.start(type); else Missions.stop(); }
     paint();
   }
-  function startPos() { return type === 'course' ? world.training.start : type === 'film' ? Filming.startPos(world) : null; }
+  function startPos() { return type === 'course' ? world.training.start : type === 'film' ? Filming.startPos(world) : isMission() ? Missions.startPos() : null; }
   const course = () => world.training.course;
 
   function paint() {
@@ -136,6 +140,8 @@
 
   // a cada passo da física
   function step(dt, d, prev) {
+    lastD = d;
+    if (isMission()) return Missions.step(dt, d);
     if (type === 'free' || done) return null;
     if (!running && d.airborne) running = true;
     if (running && d.state !== 'crashed') time += dt;
@@ -189,6 +195,7 @@
 
   // eventos da física (pousos, batidas)
   function onEvent(e, d) {
+    if (isMission()) return Missions.onEvent(e, d);
     if (type === 'free' || done) return null;
     if (e.type === 'collision' || e.type === 'crash') { hits++; if (type === 'course') penalty += 3; }
     if (type === 'landing' && e.type === 'landed' && d.state !== 'crashed') {
@@ -217,6 +224,7 @@
 
   function target() {
     if (type === 'film') return Filming.target();
+    if (isMission()) return Missions.target();
     if (done) return null;
     if (type === 'rings') { const r = world.rings[idx]; return r ? { x: r.x, y: r.y, z: r.z, label: 'Argola ' + (idx + 1) } : null; }
     if (type === 'landing') { const p = world.pads[idx]; return p ? { x: p.x, y: p.y + 0.2, z: p.z, label: 'Alvo ' + p.label } : null; }
@@ -227,6 +235,7 @@
 
   function panel() {
     if (type === 'film') return Filming.panel();
+    if (isMission()) return Missions.panel(lastD);
     if (type === 'rings') {
       const best = Store.get(bk('best.rings'), null);
       return 'Argolas <b>' + Math.min(idx, world.rings.length) + '/' + world.rings.length + '</b> · Tempo <b>' + fmtTime(time) + '</b>' +
