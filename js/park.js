@@ -5,27 +5,32 @@
 (function () {
   'use strict';
   const { Merger, mat, top } = U;
-  const AREA = { x0: -840, x1: -360, z0: -600, z1: -80 }; // 480 × 520 m
-  const LAKE = { x: -520, z: -285, rx: 75, rz: 52 };
-  const lakeR = (a) => 1 + 0.07 * Math.sin(3 * a + 1) + 0.04 * Math.sin(5 * a + 2); // margem irregular
+  const AREA = { x0: -1260, x1: -360, z0: -600, z1: -80 }; // 900 × 520 m, com cerca em volta
+  const OLDX0 = -840;                                       // borda oeste antiga: as trilhas do bosque saem dela
+  const LAKE = { x: -520, z: -285, rx: 86, rz: 60, ph: 0 };  // lago velho: jet ski e barco
+  const LAKE2 = { x: -1062, z: -398, rx: 105, rz: 70, ph: 1.7 }; // lago novo (maior): pedalinhos
+  const lakeR = (a, L) => { const p = (L || LAKE).ph; return 1 + 0.07 * Math.sin(3 * a + 1 + p) + 0.04 * Math.sin(5 * a + 2 + 2 * p); }; // margem irregular
   const GAZ = { x: -430, z: -185 };                 // coreto
+  const SK = { x: -1030, z: -205 };                 // pista de skate (ao sul do lago novo)
   const LOOP_M = 14;                                // pista a 14 m da água
   const QL = U.quality === 'leve' ? 0.5 : U.quality === 'medio' ? 0.75 : 1;
 
-  function lakePts(scale, add) {
+  function lakePts(scale, add, L) {
+    L = L || LAKE;
     const pts = [];
     for (let i = 0; i < 72; i++) {
-      const a = i / 72 * Math.PI * 2, r = lakeR(a) * scale;
-      pts.push([LAKE.x + Math.cos(a) * (LAKE.rx * r + (add || 0)), LAKE.z + Math.sin(a) * (LAKE.rz * r + (add || 0))]);
+      const a = i / 72 * Math.PI * 2, r = lakeR(a, L) * scale;
+      pts.push([L.x + Math.cos(a) * (L.rx * r + (add || 0)), L.z + Math.sin(a) * (L.rz * r + (add || 0))]);
     }
     return pts;
   }
   // dentro do lago? (k < 1 = mais para dentro)
-  function inLake(x, z, k) {
-    const a = Math.atan2((z - LAKE.z) / LAKE.rz, (x - LAKE.x) / LAKE.rx);
-    const r = lakeR(a) * (k || 1);
-    return Math.pow((x - LAKE.x) / (LAKE.rx * r), 2) + Math.pow((z - LAKE.z) / (LAKE.rz * r), 2) < 1;
+  function inLakeOf(L, x, z, k) {
+    const a = Math.atan2((z - L.z) / L.rz, (x - L.x) / L.rx);
+    const r = lakeR(a, L) * (k || 1);
+    return Math.pow((x - L.x) / (L.rx * r), 2) + Math.pow((z - L.z) / (L.rz * r), 2) < 1;
   }
+  const inLake = (x, z, k) => inLakeOf(LAKE, x, z, k) || inLakeOf(LAKE2, x, z, k);
 
   /* ---------- árvore grande: tronco, galhos e copa em tufos (modelo; cada árvore é uma cópia girada) ---------- */
   function limb(m, a, b, r0, r1, col) {
@@ -75,16 +80,19 @@
     mapItems.areas.push({ minX: AREA.x0, maxX: AREA.x1, minZ: AREA.z0, maxZ: AREA.z1, color: 'rgba(120,180,90,.55)' });
 
     /* ---------- lago: margem de areia/pedra, água e a área de água para a física ---------- */
-    const shore = lakePts(1, 2.5), water = lakePts(1, 0), deep = lakePts(0.7, 0);
     const shapeOf = (pts) => new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
     const flat = (pts, y, color) => { const g = new THREE.ShapeGeometry(shapeOf(pts), 24); g.rotateX(-Math.PI / 2); g.translate(0, y, 0); return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color })); };
-    scene.add(flat(shore, 0.03, 0xb7a684));
-    const wMesh = flat(water, 0.045, 0x3f7fa3); scene.add(wMesh);
-    const dMesh = flat(deep, 0.05, 0x2f6a8c); scene.add(dMesh);
-    U.TOD.on((m) => { wMesh.material.color.setHex(U.TOD.pick(0x3f7fa3, 0x5a6f88, 0x1a2a3a)); dMesh.material.color.setHex(U.TOD.pick(0x2f6a8c, 0x4a5f78, 0x14202e)); void m; });
-    add({ type: 'water', pts: water, y: 0.05, label: 'lago' });
     mapItems.polys = mapItems.polys || []; mapItems.lines = mapItems.lines || [];
-    mapItems.polys.push({ pts: water, color: 'rgba(60,120,170,.9)' });
+    [LAKE, LAKE2].forEach((L) => {
+      const shore = lakePts(1, 2.5, L), water = lakePts(1, 0, L), deep = lakePts(0.7, 0, L);
+      const sMesh = flat(shore, 0.03, 0xb7a684); scene.add(sMesh);
+      const wMesh = flat(water, 0.045, 0x3f7fa3); scene.add(wMesh);
+      const dMesh = flat(deep, 0.065, 0x2f6a8c); scene.add(dMesh);
+      [sMesh, wMesh, dMesh].forEach((mm, k) => Object.assign(mm.material, { polygonOffset: true, polygonOffsetFactor: -1 - k, polygonOffsetUnits: -1 - k })); // sem piscar de longe
+      U.TOD.on(() => { wMesh.material.color.setHex(U.TOD.pick(0x3f7fa3, 0x5a6f88, 0x1a2a3a)); dMesh.material.color.setHex(U.TOD.pick(0x2f6a8c, 0x4a5f78, 0x14202e)); });
+      add({ type: 'water', pts: water, y: 0.05, label: 'lago' });
+      mapItems.polys.push({ pts: water, color: 'rgba(60,120,170,.9)' });
+    });
 
     /* ---------- caminhos: pista em volta do lago e entradas ---------- */
     const pathM = new Merger();
@@ -98,19 +106,28 @@
       }
       mapItems.lines.push({ pts, w, closed, color: 'rgba(214,200,170,.9)' });
     };
-    const loop = lakePts(1, LOOP_M);
+    const loop = lakePts(1, LOOP_M), loop2 = lakePts(1, LOOP_M, LAKE2);
     // a pista no sentido horário visto de cima
     ribbon(loop, 3.2, true, 0xa8987a);
-    const loopAt = (a) => [LAKE.x + Math.cos(a) * (LAKE.rx * lakeR(a) + LOOP_M), LAKE.z + Math.sin(a) * (LAKE.rz * lakeR(a) + LOOP_M)];
+    ribbon(loop2, 3.2, true, 0xa8987a);
+    const loopAt = (a, L) => { L = L || LAKE; return [L.x + Math.cos(a) * (L.rx * lakeR(a, L) + LOOP_M), L.z + Math.sin(a) * (L.rz * lakeR(a, L) + LOOP_M)]; };
     const east = loopAt(0), south = loopAt(Math.PI / 2), nw = loopAt(-Math.PI * 0.75), ne = loopAt(-Math.PI * 0.3);
+    const east2 = loopAt(0, LAKE2), west2 = loopAt(Math.PI, LAKE2), south2 = loopAt(Math.PI / 2, LAKE2);
     const entries = [
       [[AREA.x1, east[1]], east],                               // entrada leste (do campo de treino)
       [[LAKE.x, AREA.z1], south],                               // entrada sul
-      [[AREA.x0 + 8, AREA.z0 + 8], nw],                         // entrada noroeste
+      [[AREA.x0, west2[1]], west2],                             // entrada oeste (lago novo)
       [[GAZ.x, GAZ.z], [GAZ.x, south[1] + 20], [south[0] + 30, south[1] + 6]], // do coreto até a pista
       [ne, [-390, -400]],                                        // para o quiosque
+      [[OLDX0 + 24, AREA.z0 + 24], nw],                          // do canto noroeste do bosque até o lago velho
+      [[SK.x, AREA.z1], [SK.x, SK.z + 17]],                      // entrada sul da área nova (pista de skate)
+      [[SK.x, SK.z - 17], south2],                               // da pista de skate ao lago novo
+      [east2, [OLDX0 + 24, east2[1]]],                           // do cais dos pedalinhos ao bosque
+      [[SK.x + 24, SK.z], [OLDX0 + 24, SK.z]],                   // da pista de skate ao bosque
     ];
     entries.forEach((e) => ribbon(e, 2.6, false, 0xa08f70));
+    // portões na cerca: onde os caminhos chegam na borda
+    const gates = entries.filter((e) => e[0][0] === AREA.x0 || e[0][0] === AREA.x1 || e[0][1] === AREA.z0 || e[0][1] === AREA.z1).map((e) => e[0]);
 
     /* ---------- píer (deque de madeira com guarda-corpo); dá para pousar nele ---------- */
     const pierRootZ = loopAt(-Math.PI / 2)[1] + 1.5, pierTipZ = LAKE.z - LAKE.rz * lakeR(-Math.PI / 2) + 11;
@@ -166,22 +183,63 @@
     /* ---------- bancos, lixeiras e postes ao longo da pista ---------- */
     const lampPos = [];
     const furn = new Merger();
-    let acc = 0;
-    for (let i = 0; i < loop.length; i++) {
-      const a = loop[i], b = loop[(i + 1) % loop.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      acc += L;
-      const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
-      // fora da pista (lado de fora do lago) = normal que se afasta do centro
-      let nx = -uz, nz = ux;
-      if ((a[0] + nx - LAKE.x) * nx + (a[1] + nz - LAKE.z) * nz < 0) { nx = -nx; nz = -nz; }
-      if (i % 3 === 0 && Math.abs(a[0] - PX) > 6) { // banco virado para o lago
-        const bx = a[0] + nx * 2.8, bz = a[1] + nz * 2.8;
-        City.bench(furn, add, bx, bz, Math.atan2(-nx, nz), true);
-        if (i % 6 === 0) { furn.add(new THREE.CylinderGeometry(0.28, 0.25, 0.9, 12), mat(bx + ux * 1.6, 0.45, bz + uz * 1.6), 0x4a5a3a); add({ type: 'frustum', x: bx + ux * 1.6, z: bz + uz * 1.6, y0: 0, y1: 0.9, r0: 0.28, r1: 0.28, label: 'lixeira' }); }
+    const dock = buildDock();
+    const loopFurniture = (lp, Lk, skip) => {
+      for (let i = 0; i < lp.length; i++) {
+        const a = lp[i], b = lp[(i + 1) % lp.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+        // fora da pista (lado de fora do lago) = normal que se afasta do centro
+        let nx = -uz, nz = ux;
+        if ((a[0] + nx - Lk.x) * nx + (a[1] + nz - Lk.z) * nz < 0) { nx = -nx; nz = -nz; }
+        if (i % 3 === 0 && !skip(a)) { // banco virado para o lago
+          const bx = a[0] + nx * 2.8, bz = a[1] + nz * 2.8;
+          City.bench(furn, add, bx, bz, Math.atan2(-nx, nz), true);
+          if (i % 6 === 0) { furn.add(new THREE.CylinderGeometry(0.28, 0.25, 0.9, 12), mat(bx + ux * 1.6, 0.45, bz + uz * 1.6), 0x4a5a3a); add({ type: 'frustum', x: bx + ux * 1.6, z: bz + uz * 1.6, y0: 0, y1: 0.9, r0: 0.28, r1: 0.28, label: 'lixeira' }); }
+        }
+        if (i % 4 === 2 && !(Lk === LAKE2 && atMouth(a))) lampPos.push([a[0] + nx * 2.2, a[1] + nz * 2.2]);
       }
-      if (i % 4 === 2) lampPos.push([a[0] + nx * 2.2, a[1] + nz * 2.2]);
+    };
+    // nada na boca dos caminhos que chegam na pista
+    const mouths = entries.map((e) => [e[0], e[e.length - 1]]).flat();
+    const atMouth = (a) => mouths.some((m) => Math.hypot(a[0] - m[0], a[1] - m[1]) < 6);
+    loopFurniture(loop, LAKE, (a) => Math.abs(a[0] - PX) <= 6);
+    loopFurniture(loop2, LAKE2, (a) => atMouth(a) || (Math.abs(a[1] - LAKE2.z) < 8 && a[0] > LAKE2.x));
+
+    /* ---------- cais dos pedalinhos no lago novo: passarela de madeira e um T onde eles encostam ---------- */
+    function buildDock() {
+      const L = LAKE2, Y = 0.6, W = 2.6;
+      const rootX = east2[0] - 1.6, edge = L.x + L.rx * lakeR(0, L), tipX = edge - 13;
+      const T = { x0: tipX - W, x1: tipX, z0: L.z - 9, z1: L.z + 9 };
+      const deck = (x0, x1, z0, z1) => {
+        const alongX = x1 - x0 > z1 - z0;
+        if (alongX) for (let x = x0; x < x1 - 0.01; x += 0.6) solid.add(new THREE.BoxGeometry(Math.min(0.5, x1 - x), 0.08, z1 - z0), mat(x + Math.min(0.5, x1 - x) / 2, Y - 0.04, (z0 + z1) / 2), (Math.floor(x / 0.6) % 2) ? 0x8a6a48 : 0x7d5f40);
+        else for (let z = z0; z < z1 - 0.01; z += 0.6) solid.add(new THREE.BoxGeometry(x1 - x0, 0.08, Math.min(0.5, z1 - z)), mat((x0 + x1) / 2, Y - 0.04, z + Math.min(0.5, z1 - z) / 2), (Math.floor(z / 0.6) % 2) ? 0x8a6a48 : 0x7d5f40);
+        add({ type: 'box', minX: x0, maxX: x1, minY: Y - 0.2, maxY: Y, minZ: z0, maxZ: z1, label: 'cais dos pedalinhos' });
+        mapItems.boxes.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 });
+      };
+      const post = (x, z) => { solid.add(new THREE.CylinderGeometry(0.11, 0.13, Y + 0.1, 8), mat(x, (Y - 0.05) / 2, z), 0x5a4330); add({ type: 'frustum', x, z, y0: 0, y1: Y - 0.08, r0: 0.13, r1: 0.11, label: 'cais dos pedalinhos' }); };
+      deck(tipX, rootX, L.z - W / 2, L.z + W / 2);
+      deck(T.x0, T.x1, T.z0, T.z1);
+      for (let x = tipX + 1; x < rootX; x += 3) for (const s of [-1, 1]) {
+        post(x, L.z + s * (W / 2 - 0.1));
+        solid.add(new THREE.BoxGeometry(0.08, 1.0, 0.08), mat(x, Y + 0.5, L.z + s * (W / 2 - 0.05)), 0x6b5038);
+      }
+      for (const s of [-1, 1]) { // guarda-corpo só na passarela (o T fica livre para os barcos)
+        solid.add(new THREE.BoxGeometry(rootX - tipX - 1, 0.07, 0.07), mat((tipX + 1 + rootX) / 2, Y + 1.0, L.z + s * (W / 2 - 0.05)), 0x6b5038);
+        add({ type: 'seg', ax: tipX + 1, ay: Y + 1.0, az: L.z + s * (W / 2 - 0.05), bx: rootX, by: Y + 1.0, bz: L.z + s * (W / 2 - 0.05), r: 0.06, label: 'guarda-corpo do cais' });
+      }
+      for (let z = T.z0 + 0.3; z <= T.z1; z += 3) for (const x of [T.x0 + 0.15, T.x1 - 0.15]) post(x, z);
+      // quiosque do aluguel na raiz do cais
+      const kx = rootX + 7, kz = L.z + 7;
+      solid.add(new THREE.BoxGeometry(3.4, 2.6, 2.6), mat(kx, 1.3, kz), 0xf0e2c0);
+      solid.add(new THREE.BoxGeometry(4.4, 0.2, 3.6), mat(kx, 2.75, kz), 0x2a7fd6);
+      add({ type: 'box', minX: kx - 1.7, maxX: kx + 1.7, minY: 0, maxY: 2.6, minZ: kz - 1.3, maxZ: kz + 1.3, label: 'aluguel de pedalinhos' });
+      add({ type: 'box', minX: kx - 2.2, maxX: kx + 2.2, minY: 2.6, maxY: 2.85, minZ: kz - 1.8, maxZ: kz + 1.8, label: 'aluguel de pedalinhos' });
+      mapItems.boxes.push({ minX: kx - 2.2, maxX: kx + 2.2, minZ: kz - 1.8, maxZ: kz + 1.8 });
+      // vagas dos barcos: encostados no lado oeste do T, de frente para ele
+      const slots = [-6.5, -2.2, 2.2, 6.5].map((dz) => ({ x: T.x0 - 1.7, z: L.z + dz, h: Math.PI / 2 }));
+      return { T, walk: { x0: tipX, x1: rootX, z0: L.z - W / 2, z1: L.z + W / 2 }, slots, kiosk: { x: kx, z: kz } };
     }
-    void acc;
     for (let k = 0; k < 10; k++) { // bancos em volta do coreto
       const a = k / 10 * Math.PI * 2 + 0.3;
       if (Math.abs(Sim.angDiff(a, Math.PI / 2)) < 0.5) continue; // entrada
@@ -202,7 +260,7 @@
     scene.add(solid.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
 
     /* ---------- árvores grandes (copa larga e galhos) ---------- */
-    const NT = Math.round(420 * QL);
+    const NT = Math.round(640 * QL);
     const TPL = [];
     for (let k = 0; k < 6; k++) TPL.push(treeTemplate(R));
     const nearPath = (x, z, pts, closed, d) => {
@@ -213,14 +271,20 @@
       }
       return false;
     };
-    const LAWNS = [{ x: GAZ.x, z: GAZ.z, r: 34 }, { x: -612, z: -200, r: 30 }, { x: -440, z: -370, r: 22 }, { x: -760, z: -170, r: 38 }, { x: -720, z: -500, r: 34 }, { x: -470, z: -520, r: 30 }];
+    const LAWNS = [{ x: GAZ.x, z: GAZ.z, r: 34 }, { x: -612, z: -200, r: 30 }, { x: -440, z: -370, r: 22 }, { x: -760, z: -170, r: 38 }, { x: -720, z: -500, r: 34 }, { x: -470, z: -520, r: 30 },
+      { x: -1170, z: -170, r: 30 }, { x: -880, z: -530, r: 28 }];  // os 2 últimos: gramados da área nova
     // trilha externa do bosque (retângulo de cantos redondos a 24 m da borda)
     const trail = [];
     { const I = 24, Rr = 30, x0 = AREA.x0 + I, x1 = AREA.x1 - I, z0 = AREA.z0 + I, z1 = AREA.z1 - I;
       const cs = [[x1 - Rr, z0 + Rr, -Math.PI / 2], [x1 - Rr, z1 - Rr, 0], [x0 + Rr, z1 - Rr, Math.PI / 2], [x0 + Rr, z0 + Rr, Math.PI]];
       cs.forEach(([cx, cz, a0]) => { for (let k = 0; k <= 6; k++) { const a = a0 + k / 6 * Math.PI / 2; trail.push([cx + Math.cos(a) * Rr, cz + Math.sin(a) * Rr]); } }); }
     ribbon(trail, 2.8, true, 0xa08f70);
+    // caminho norte-sul onde ficava a borda oeste antiga (as trilhas do bosque chegam nele)
+    const spine = [[OLDX0 + 24, AREA.z0 + 24], [OLDX0 + 24, AREA.z1 - 24]];
+    ribbon(spine, 2.8, false, 0xa08f70);
     const fun = buildFun(scene, add, mapItems, R);
+    fun.paths.push(spine);
+    fun.excl.push({ x: SK.x, z: SK.z, r: 30 }, { x: dock.kiosk.x, z: dock.kiosk.z, r: 6 });
     fun.paths.forEach((p) => ribbon(p, 2.2, false, 0xa08f70));
     scene.add(pathM.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
     const placed = [];
@@ -228,7 +292,7 @@
     while (placed.length < NT && tries < 20000) {
       tries++;
       const x = AREA.x0 + 6 + R() * (AREA.x1 - AREA.x0 - 12), z = AREA.z0 + 6 + R() * (AREA.z1 - AREA.z0 - 12);
-      if (inLake(x, z, 1.12) || nearPath(x, z, loop, true, 5.5) || nearPath(x, z, trail, true, 4.5)) continue;
+      if (inLake(x, z, 1.12) || nearPath(x, z, loop, true, 5.5) || nearPath(x, z, loop2, true, 5.5) || nearPath(x, z, trail, true, 4.5)) continue;
       if (fun.excl.some((e) => Math.hypot(x - e.x, z - e.z) < e.r + 4) || fun.paths.some((pp) => nearPath(x, z, pp, false, 4.2))) continue;
       if (entries.some((e) => nearPath(x, z, e, false, 4.5))) continue;
       if (LAWNS.some((l) => Math.hypot(x - l.x, z - l.z) < l.r)) continue;
@@ -268,11 +332,17 @@
     for (let x = AREA.x0 + 4; x <= AREA.x1 - 4; x += 11) border.push([x, AREA.z0 + 3], [x, AREA.z1 - 3]);
     for (let z = AREA.z0 + 14; z <= AREA.z1 - 14; z += 11) border.push([AREA.x0 + 3, z], [AREA.x1 - 3, z]);
     const smallTrees = border.filter(([x, z]) => !entries.some((e) => nearPath(x, z, e, false, 5))).map(([x, z]) => ({ x, z, kind: R() < 0.3 ? 'pine' : 'round', trunkH: 2 + R(), top: 7 + R() * 4, rad: 1.8 + R() * 0.8 }));
+    buildFence(scene, add, mapItems, gates);
 
     /* ---------- pessoas: corredores e caminhantes na pista, gente nas entradas e no gramado ---------- */
     const SH = [0xff3b30, 0xffcc00, 0x34c759, 0x007aff, 0xaf52de, 0xff9500, 0xffffff];
     for (let i = 0; i < Math.round(7 * QL + 1); i++) walkers.push({ kind: 'loop', pts: loop, speed: 2.9 + R() * 0.6, dir: 1, width: 1.8, shirt: SH[i % SH.length], jogger: i === 0, y: 0.04 });
     for (let i = 0; i < Math.round(10 * QL + 2); i++) walkers.push({ kind: 'loop', pts: loop, speed: 1.2 + R() * 0.3, width: 2.0, dog: i < 3, y: 0.04 });
+    // pista do lago novo
+    for (let i = 0; i < Math.round(3 * QL + 1); i++) walkers.push({ kind: 'loop', pts: loop2, speed: 2.8 + R() * 0.6, dir: 1, width: 1.8, shirt: SH[(i + 3) % SH.length], y: 0.04 });
+    for (let i = 0; i < Math.round(6 * QL + 2); i++) walkers.push({ kind: 'loop', pts: loop2, speed: 1.1 + R() * 0.3, width: 2.0, dog: i < 1, y: 0.04 });
+    entries.slice(6, 9).forEach((e) => walkers.push({ kind: 'line', a: e[0], b: e[e.length - 1], y: 0.04 }));
+    for (let i = 0; i < 3; i++) walkers.push({ kind: 'wander', area: { x0: dock.kiosk.x - 4, x1: dock.kiosk.x + 4, z0: dock.kiosk.z + 2.5, z1: dock.kiosk.z + 6 } }); // fila do aluguel
     entries.slice(0, 3).forEach((e) => { for (let i = 0; i < 2; i++) walkers.push({ kind: 'line', a: e[0], b: e[e.length - 1], y: 0.04 }); });
     for (let i = 0; i < Math.round(5 * QL + 1); i++) walkers.push({ kind: 'area', area: { x0: LAWNS[1].x - 18, x1: LAWNS[1].x + 18, z0: LAWNS[1].z - 18, z1: LAWNS[1].z + 18 }, kid: R() < 0.4 });
     for (let i = 0; i < 4; i++) walkers.push({ kind: 'circle', x: GAZ.x, z: GAZ.z, r: 10.5, dir: R() < 0.5 ? -1 : 1, y: 0.04 });
@@ -289,10 +359,10 @@
     const boats = buildBoats(scene, dynamic);
 
     /* ---------- bichos: cachorros, pombos, pássaros voando e patos ---------- */
-    const fauna = buildFauna(scene, dynamic, R, { LAWNS, loop, plaza: GAZ, kiosk: KQ, trees });
+    const fauna = buildFauna(scene, dynamic, R, { LAWNS, loop, plaza: GAZ, kiosk: KQ, trees, dock: dock.kiosk });
 
     /* ---------- ciclistas, skatista, pedalinhos e placas ---------- */
-    const extra = ParkExtra.build(scene, add, dynamic, { trail, LAKE, GAZ, entries, AREA, CA: fun.CA, PG: fun.PG });
+    const extra = ParkExtra.build(scene, add, dynamic, { trail, LAKE, LAKE2, SK, GAZ, entries, AREA, CA: fun.CA, PG: fun.PG, dock, inLake2: (x, z, k) => inLakeOf(LAKE2, x, z, k) });
 
     /* ---------- lugares de decolagem ---------- */
     const spotList = [
@@ -301,6 +371,7 @@
       { id: 'parque3', name: 'Parque (gramado oeste)', x: LAWNS[1].x, z: LAWNS[1].z + 10, heading: Math.PI / 2 },
       { id: 'parque4', name: 'Parque (parquinho)', x: fun.PG.x + 20, z: fun.PG.z + 2, heading: -Math.PI / 2 },
       { id: 'parque5', name: 'Parque (castelinho e casas do bosque)', x: fun.CA.x, z: fun.CA.z + 20, heading: 0 },
+      { id: 'parque6', name: 'Parque (lago dos pedalinhos)', x: east2[0] + 8, z: east2[1] - 12, heading: -Math.PI / 2 },
     ];
 
     let people = [];
@@ -321,7 +392,7 @@
       gazebo: () => ({ x: GAZ.x, y: 3.2, z: GAZ.z, label: 'Coreto' }),
       ...extra.targets,
     };
-    return { dynamic, walkers, trees: smallTrees, update, attach, spots: spotList, inLake, targets, gazebo: GAZ, lake: LAKE, area: AREA };
+    return { dynamic, walkers, trees: smallTrees, update, attach, spots: spotList, inLake, targets, gazebo: GAZ, lake: LAKE, lake2: LAKE2, skate: SK, area: AREA, extra };
   }
 
   /* ================= jet ski e barco ================= */
@@ -529,6 +600,53 @@
     return { excl, walkers, paths, update: (t) => anims.forEach((f) => f(t)), PG, CA };
   }
 
+  /* ================= cerca em volta do parque: gradil verde com portões de tijolo nas entradas ================= */
+  function buildFence(scene, add, mapItems, gates) {
+    const H = 1.8, GW = 3.2, m = new Merger(), bars = new Merger();
+    const barTex = new THREE.CanvasTexture(U.canvas(64, 64, (g) => {
+      g.clearRect(0, 0, 64, 64); g.fillStyle = '#ffffff';
+      for (let x = 2; x < 64; x += 8) g.fillRect(x, 0, 3, 64);   // 8 barras por painel de 2,4 m (~30 cm)
+    }));
+    barTex.wrapS = THREE.RepeatWrapping;
+    const COL = 0x2f4a33, BRICK = 0x9a4a32;
+    // cada lado: lista de vãos (portões) ao longo dele
+    const sides = [
+      { a: [AREA.x0, AREA.z0], b: [AREA.x1, AREA.z0] }, { a: [AREA.x0, AREA.z1], b: [AREA.x1, AREA.z1] },
+      { a: [AREA.x0, AREA.z0], b: [AREA.x0, AREA.z1] }, { a: [AREA.x1, AREA.z0], b: [AREA.x1, AREA.z1] },
+    ];
+    sides.forEach(({ a, b }) => {
+      const alongX = a[1] === b[1], L = alongX ? b[0] - a[0] : b[1] - a[1];
+      const at = (s) => (alongX ? [a[0] + s, a[1]] : [a[0], a[1] + s]);
+      const cuts = gates.filter((g) => (alongX ? g[1] === a[1] : g[0] === a[0])).map((g) => (alongX ? g[0] - a[0] : g[1] - a[1])).sort((p, q) => p - q);
+      const runs = []; let s0 = 0;
+      cuts.forEach((c) => { runs.push([s0, c - GW]); s0 = c + GW; });
+      runs.push([s0, L]);
+      cuts.forEach((c) => { // pilares do portão
+        for (const s of [c - GW - 0.3, c + GW + 0.3]) {
+          const [x, z] = at(s);
+          m.add(new THREE.BoxGeometry(0.6, 2.4, 0.6), mat(x, 1.2, z), BRICK);
+          m.add(new THREE.BoxGeometry(0.75, 0.12, 0.75), mat(x, 2.46, z), 0xd8d0c0);
+          add({ type: 'box', minX: x - 0.3, maxX: x + 0.3, minY: 0, maxY: 2.5, minZ: z - 0.3, maxZ: z + 0.3, label: 'portão do parque' });
+        }
+      });
+      runs.forEach(([r0, r1]) => {
+        if (r1 - r0 < 0.5) return;
+        const [x0, z0] = at(r0), [x1, z1] = at(r1), len = r1 - r0;
+        // painel de barras (textura com transparência), corrimão em cima e embaixo
+        const u = len / 2.4;
+        if (alongX) bars.quad([x0, 0.08, z0], [x1, 0.08, z0], [x1, H, z0], [x0, H, z0], [0, 0, u, 1], 0xffffff);
+        else bars.quad([x0, 0.08, z0], [x0, 0.08, z1], [x0, H, z1], [x0, H, z0], [0, 0, u, 1], 0xffffff);
+        for (const y of [0.12, H - 0.05]) m.add(new THREE.BoxGeometry(alongX ? len : 0.06, 0.06, alongX ? 0.06 : len), mat((x0 + x1) / 2, y, (z0 + z1) / 2), COL);
+        for (let s = r0; s <= r1 + 0.01; s += 2.4) { const [px, pz] = at(Math.min(s, r1)); m.add(new THREE.BoxGeometry(0.09, H + 0.12, 0.09), mat(px, (H + 0.12) / 2, pz), COL); }
+        add({ type: 'box', minX: Math.min(x0, x1) - 0.06, maxX: Math.max(x0, x1) + 0.06, minY: 0, maxY: H, minZ: Math.min(z0, z1) - 0.06, maxZ: Math.max(z0, z1) + 0.06, label: 'cerca do parque' });
+      });
+    });
+    scene.add(m.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
+    const bm = new THREE.MeshLambertMaterial({ color: COL, map: barTex, alphaTest: 0.5, side: THREE.DoubleSide });
+    scene.add(bars.mesh(bm));
+    mapItems.fences.push({ x0: AREA.x0, x1: AREA.x1, z0: AREA.z0, z1: AREA.z1 });
+  }
+
   function buildBoats(scene, dynamic) {
     const M = (c) => new THREE.MeshLambertMaterial({ color: c });
     // jet ski: casco afinando na frente, banco, guidão e piloto
@@ -562,8 +680,8 @@
     const boat = { x: 0, z: 0, y: 0.8, v: 6, h: 0, t: 0, box: { type: 'box', label: 'barco' } };
     dynamic.push(jet.box, boat.box);
     Sfx.source('jetski', jet); Sfx.source('boat', boat);
-    const jetP = (t) => [LAKE.x + 45 * Math.sin(t), LAKE.z + 22 * Math.sin(2 * t)];
-    const boatP = (t) => [LAKE.x + 58 * Math.cos(-t), LAKE.z + 38 * Math.sin(-t)];
+    const jetP = (t) => [LAKE.x + 0.6 * LAKE.rx * Math.sin(t), LAKE.z + 0.42 * LAKE.rz * Math.sin(2 * t)];
+    const boatP = (t) => [LAKE.x + 0.77 * LAKE.rx * Math.cos(-t), LAKE.z + 0.73 * LAKE.rz * Math.sin(-t)];
     const aabb = (b, x, z, h, hw, hl, y0, y1) => {
       const c = Math.abs(Math.cos(h)), s = Math.abs(Math.sin(h));
       const ex = hw * c + hl * s, ez = hw * s + hl * c;
@@ -683,10 +801,10 @@
       { geo: wingG, x: 0.04, y: 0.2, z: 0, sx: 0.3, sz: 0.5, tint: true, wing: 1 },
       { geo: wingL, x: -0.04, y: 0.2, z: 0, sx: 0.3, sz: 0.5, tint: true, wing: -1 },
     ], NPG, [0x8a94a0, 0x9aa4ae, 0x6e7884, 0xb0b6bc]);
-    const roosts = [{ x: P.plaza.x, z: P.plaza.z + 9, r: 6 }, { x: P.kiosk.x, z: P.kiosk.z + 6, r: 5 }, { x: P.LAWNS[1].x, z: P.LAWNS[1].z, r: 8 }, ...SITES.map((st) => ({ x: st.x, z: st.z, r: st.r, ri: st.ri }))];
+    const roosts = [{ x: P.plaza.x, z: P.plaza.z + 9, r: 6 }, { x: P.kiosk.x, z: P.kiosk.z + 6, r: 5 }, { x: P.LAWNS[1].x, z: P.LAWNS[1].z, r: 8 }, { x: P.dock.x + 6, z: P.dock.z, r: 4 }, ...SITES.map((st) => ({ x: st.x, z: st.z, r: st.r, ri: st.ri }))];
     const pigeons = [];
     for (let i = 0; i < NPG; i++) {
-      const r0 = i < NPP ? roosts[i % 3] : roosts[3 + Math.floor((i - NPP) / NPS)], a = R() * 6.28, rr = (r0.ri || 0) + R() * (r0.r - (r0.ri || 0));
+      const r0 = i < NPP ? roosts[i % 4] : roosts[4 + Math.floor((i - NPP) / NPS)], a = R() * 6.28, rr = (r0.ri || 0) + R() * (r0.r - (r0.ri || 0));
       pigeons.push({ x: r0.x + Math.cos(a) * rr, y: 0, z: r0.z + Math.sin(a) * rr, h: R() * 6, st: 'ground', t: R() * 3, vx: 0, vy: 0, vz: 0, flap: R() * 6, roost: r0, peck: 0,
         obs: { type: 'sphere', x: 0, y: -50, z: 0, r: 0.22, label: 'pombo' } });
     }
@@ -719,8 +837,8 @@
       { geo: SPH, x: 0, y: 0.3, z: -0.3, sx: 0.04, sy: 0.025, sz: 0.06, mat: M(0xf0a020) },
     ], NK, [0x8a6a48, 0xa07a50, 0xf5f5f5]);
     const ducks = [];
-    for (let i = 0; i < NK; i++) ducks.push({ x: LAKE.x + (R() - 0.5) * 60, z: LAKE.z + (R() - 0.5) * 40, h: R() * 6, tx: 0, tz: 0, t: 0, obs: { type: 'sphere', x: 0, y: 0.15, z: 0, r: 0.25, label: 'pato' } });
-    ducks.forEach((d) => { while (!inLake(d.x, d.z, 0.8)) { d.x = LAKE.x + (R() - 0.5) * 60; d.z = LAKE.z + (R() - 0.5) * 40; } d.tx = d.x; d.tz = d.z; dynamic.push(d.obs); });
+    for (let i = 0; i < NK; i++) ducks.push({ L: i % 2 ? LAKE2 : LAKE, x: 0, z: 0, h: R() * 6, tx: 0, tz: 0, t: 0, obs: { type: 'sphere', x: 0, y: 0.15, z: 0, r: 0.25, label: 'pato' } });
+    ducks.forEach((d) => { do { d.x = d.L.x + (R() - 0.5) * d.L.rx * 1.4; d.z = d.L.z + (R() - 0.5) * d.L.rz * 1.4; } while (!inLakeOf(d.L, d.x, d.z, 0.8)); d.tx = d.x; d.tz = d.z; dynamic.push(d.obs); });
 
     let chirpT = 1;
     function update(dt, time, drone) {
