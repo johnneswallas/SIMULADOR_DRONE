@@ -732,7 +732,7 @@
       return near;
     }
     const touching = (a, b) => obb(a.x, a.z, a.h, a.hw - 0.3, a.hl - 0.3, b); // para os testes
-    return { safe: SAFE, inSafe, jam, jammers, traffic, nTrees, touching, dynamic, update, extraDynamic, spots, area: AREA, hole: HOLE, combat, vehicles, soldiers, aas, rooms, city, nPit, nWall, impact: (p, v, k) => combat.impact(p, v, k) };
+    return { mgNests, safe: SAFE, inSafe, jam, jammers, traffic, nTrees, touching, dynamic, update, extraDynamic, spots, area: AREA, hole: HOLE, combat, vehicles, soldiers, aas, rooms, city, nPit, nWall, impact: (p, v, k) => combat.impact(p, v, k) };
   }
 
   /* ================= cerca ================= */
@@ -1252,13 +1252,21 @@
       if (top && turretD < 1.3 && down > 0.6) return 'Teto da torre: tripulação abalada, tanque não destruído';
       return lz < -1 ? 'Impacto sem efeito: blindagem frontal' : 'Impacto sem efeito: blindagem lateral';
     }
+    // missão nova: os veículos (menos as carcaças) voltam inteiros e com o motor ligado
+    function revive() {
+      for (const vh of vehicles) {
+        if (vh.wreck || !vh.dead && !vh.stuck) continue;
+        vh.dead = false; vh.stuck = false; vh.smokeT = 0; vh.mat.color.setHex(0xffffff);
+        if (vh.snd) Sfx.source(vh.kind, vh.snd);
+      }
+    }
     function reset() {
       bullets.length = 0;
       soldiers.forEach((s) => { if (s.alive) { s.st = 'idle'; s.heard = 0; s.burst = 0; } });
       aas.forEach((a) => { a.seen = 0; a.spotted = false; a.burst = 0; a.cool = 1; });
       est.ok = false;
     }
-    return { update, impact, los, reset, bullets: () => bullets.length };
+    return { update, impact, los, reset, revive, bullets: () => bullets.length };
   }
 
   window.War = { build, AREA, HOLE, hostile: true, inArea };

@@ -4,8 +4,9 @@
   const bk = (k) => (window.Profiles ? Profiles.key(k) : k); // recorde de cada piloto
 
   const C_NOW = 0x2ee86b, C_NEXT = 0xff9f1c;
-  const NAMES = { free: 'Voo livre', rings: 'Percurso de argolas', landing: 'Pouso de precisão', course: 'Campo de treinamento', timed: 'Contra o relógio', film: 'Filmagem no parque', spray: 'Pulverização (Agras)', inspect: 'Inspeção da linha (Matrice 350)' };
-  const isMission = () => type === 'spray' || type === 'inspect';
+  const NAMES = { free: 'Voo livre', rings: 'Percurso de argolas', landing: 'Pouso de precisão', course: 'Campo de treinamento', timed: 'Contra o relógio', film: 'Filmagem no parque', spray: 'Pulverização (Agras)', inspect: 'Inspeção da linha (Matrice 350)',
+    recon: 'Reconhecimento (Mavic 3)', strike: 'Ataque aos caminhões (granadas)', armor: 'FPV contra tanques', infil: 'Infiltração no bunker (Avata)' };
+  const isMission = () => !!(window.Missions && Missions.MODEL[type]);
   let lastD = null;
   // pontos espalhados pelo mapa para o contra o relógio
   const BEACONS = [

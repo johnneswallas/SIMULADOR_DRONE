@@ -21,6 +21,9 @@
   let cov = null, nCov = 0, waste = 0, used = 0, time = 0, running = false, done = false, hits = 0;
   let pIdx = 0, shots = [], msgQ = null;
   let tex = null, plane = null, marker = null, base = null;
+  // missões da zona de guerra (hostilidade sempre ligada)
+  const WAR = { recon: 1, strike: 1, armor: 1, infil: 1 };
+  let wt = [], wDone = 0, drones = 1, flown = false, isFresh = true, homeSafe = null, recBack = false, table = null;
 
   function init(sc, w) {
     scene = sc; world = w;
@@ -41,11 +44,21 @@
     base.rotation.x = -Math.PI / 2; base.visible = false; scene.add(base);
   }
 
+  function fresh() { isFresh = true; }
   function start(t) {
+    // FPV contra tanques: cada detonação gasta um drone, mas a missão continua (até 3)
+    if (t === 'armor' && type === 'armor' && !isFresh && !done) {
+      if (flown) { drones++; flown = false; msgQ = drones > 3 ? null : { msg: 'Drone ' + drones + ' de 3. Tanques destruídos: ' + wDone + '/2', big: false }; }
+      if (drones > 3) { done = true; msgQ = { msg: 'Acabaram os 3 drones: ' + wDone + ' de 2 tanques destruídos · nota D', big: true }; }
+      return;
+    }
+    isFresh = false;
     type = t; time = 0; running = false; done = false; hits = 0; msgQ = null;
     if (!plane) return;
+    plane.visible = plane.userData.edge.visible = false; marker.visible = false; base.visible = false;
+    if (WAR[t]) { warStart(t); return; }
     plane.visible = plane.userData.edge.visible = type === 'spray';
-    marker.visible = type === 'inspect';
+    marker.visible = type === 'inspect'; marker.scale.setScalar(1);
     base.visible = type === 'spray';
     if (type === 'spray') {
       cov = new Uint8Array(NXC * NZC); nCov = 0; waste = 0; used = 0;
@@ -59,7 +72,97 @@
     }
   }
   function placeMarker() { const p = POINTS[pIdx]; if (p) { marker.position.set(p.x, p.y, p.z); marker.visible = true; } else marker.visible = false; }
-  function startPos() { const b = type === 'spray' ? SPRAY_BASE : INSP_BASE; return { x: b.x, y: 0, z: b.z, heading: b.heading }; }
+  function startPos() {
+    if (WAR[type]) { const S = world.war.safe[type === 'infil' || type === 'strike' ? 1 : 0]; return { x: S.x, y: 0, z: S.z, heading: Math.PI / 2 }; }
+    const b = type === 'spray' ? SPRAY_BASE : INSP_BASE; return { x: b.x, y: 0, z: b.z, heading: b.heading };
+  }
+
+  /* ---------------- zona de guerra ---------------- */
+  function warStart(t) {
+    const W = world.war;
+    W.combat.revive();
+    wDone = 0; drones = 1; flown = false; recBack = false; shots = [];
+    const S = W.safe[t === 'infil' || t === 'strike' ? 1 : 0]; homeSafe = S;
+    base.position.set(S.x, 0.05, S.z);
+    if (t === 'recon') {
+      const tank = W.vehicles.find((v) => v.kind === 'tank' && !v.wreck && v.id != null), truck = W.vehicles.find((v) => v.kind === 'truck' && !v.wreck && v.id != null);
+      const aa = W.aas[0], mg = W.mgNests[0], jm = W.jammers[1];
+      wt = [
+        { label: 'antiaérea', de: 'da', get: () => ({ x: aa.x, y: 1.5, z: aa.z }) },
+        { label: 'tanque', de: 'do', get: () => ({ x: tank.x, y: 1.6, z: tank.z }) },
+        { label: 'ninho de metralhadora', de: 'do', get: () => ({ x: mg[0], y: 0.8, z: mg[1] }) },
+        { label: 'bloqueador de sinal (mastro)', de: 'do', get: () => ({ x: jm.x, y: 4, z: jm.z }) },
+        { label: 'caminhão', de: 'do', get: () => ({ x: truck.x, y: 1.8, z: truck.z }) },
+      ].map((o) => Object.assign(o, { done: false }));
+      msgQ = { msg: 'Reconhecimento: fotografe os 5 alvos (antiaérea, tanque, ninho de metralhadora, bloqueador e caminhão) e volte ao bunker seguro. Use o zoom (Z/X) para fotografar de longe: os soldados atiram!', big: true };
+    } else if (t === 'strike') {
+      wt = W.vehicles.filter((v) => v.kind === 'truck' && !v.wreck && v.id != null).map((v) => ({ v, label: 'caminhão', done: false }));
+      msgQ = { msg: 'Ataque: destrua os 3 caminhões em movimento soltando granadas (botão FOTO). Acabou? Volte ao bunker seguro, pouse e desligue os motores para recarregar.', big: true };
+    } else if (t === 'armor') {
+      wt = W.vehicles.filter((v) => v.kind === 'tank' && !v.wreck && v.id != null).map((v) => ({ v, label: 'tanque', done: false })); // os 2 que andam
+      msgQ = { msg: 'FPV contra blindados: destrua 2 tanques. Só a escotilha, o anel da torre ou a grade do motor furam (o com gaiola só pelo motor). Os bloqueadores cortam o vídeo: chegue baixo. 3 drones.', big: true };
+    } else if (t === 'infil') {
+      const r = W.rooms.find((q) => q.kind === 'comando');
+      const mx = (r.x0 + r.x1) / 2, mz = (r.z0 + r.z1) / 2;
+      table = { x0: mx - 1.5, x1: mx + 1.5, z0: mz - 0.9, z1: mz + 0.9, y: -r.d + 0.8, x: mx, z: mz };
+      marker.position.set(mx, table.y + 1.2, mz); marker.scale.setScalar(0.5); marker.visible = true;
+      msgQ = { msg: 'Infiltração: entre pela trincheira no bunker de comando e pouse na mesa de mapas da sala de comando (esfera laranja). Batidas e tempo baixam a nota.', big: true };
+    }
+    base.visible = true;
+  }
+  const landedOn = (d) => !d.airborne && d.state !== 'crashed';
+  function warStep(dt, d) {
+    const W = world.war;
+    if (d.airborne) flown = true;
+    if (type === 'strike' || type === 'armor') {
+      for (const o of wt) if (!o.done && o.v.dead) { o.done = true; wDone++; }
+      const need = type === 'strike' ? wt.length : 2;
+      if (wDone >= need) {
+        done = true;
+        const sc = 100 - Math.max(0, time - (type === 'strike' ? 240 : 180)) / 6 - hits * 6 - (drones - 1) * 15;
+        return { msg: (type === 'strike' ? 'Os 3 caminhões foram destruídos' : '2 tanques destruídos') + ' · ' + fmt(time) + (type === 'armor' ? ' · ' + drones + ' drone(s)' : '') + (hits ? ' · ' + hits + ' batida(s)' : '') + ' · nota ' + grade(sc), big: true };
+      }
+    }
+    if (type === 'recon' && wt.every((o) => o.done)) {
+      if (!recBack) { recBack = true; return { msg: 'Os 5 alvos fotografados! Agora volte e pouse no bunker seguro (círculo azul).', big: true }; }
+      if (landedOn(d) && Math.hypot(d.pos.x - homeSafe.x, d.pos.z - homeSafe.z) < 9) {
+        done = true;
+        const avg = shots.reduce((a, b) => a + b, 0) / shots.length;
+        return { msg: 'Reconhecimento completo! Qualidade média ' + Math.round(avg) + ' · ' + fmt(time) + (hits ? ' · ' + hits + ' batida(s)' : '') + ' · nota ' + grade(avg - Math.max(0, time - 300) / 8 - hits * 6), big: true };
+      }
+    }
+    if (type === 'infil') {
+      marker.material.opacity = 0.5 + 0.4 * Math.sin(time * 5);
+      const T = table;
+      if (landedOn(d) && d.pos.x > T.x0 && d.pos.x < T.x1 && d.pos.z > T.z0 && d.pos.z < T.z1 && Math.abs(d.pos.y - T.y) < 0.4) {
+        done = true; marker.visible = false;
+        const off = Math.hypot(d.pos.x - T.x, d.pos.z - T.z);
+        return { msg: 'Pousou na mesa de mapas! ' + fmt(time) + ' · ' + hits + ' batida(s) · a ' + Math.round(off * 100) + ' cm do centro · nota ' + grade(100 - hits * 10 - Math.max(0, time - 150) / 5 - off * 10), big: true };
+      }
+    }
+    return null;
+  }
+  function reconPhoto(ctx) {
+    const W = world.war, zm = ctx.zoom || 1;
+    let best = null;
+    for (const o of wt) {
+      if (o.done) continue;
+      const p = o.get(), pr = project(ctx.drone, ctx.gimbal, ctx.aspect, p, zm);
+      if (pr.z <= 0.1 || Math.abs(pr.nx) > 0.7 || Math.abs(pr.ny) > 0.7) continue;
+      if (!best || pr.dist < best.pr.dist) best = { o, pr, p };
+    }
+    if (!best) return { msg: 'Nenhum alvo novo na foto: aponte para a antiaérea, o tanque, o ninho, o bloqueador ou o caminhão', warn: true };
+    const { o, pr, p } = best, eff = pr.dist / zm, c = ctx.drone.pos;
+    if (eff > 45) return { msg: o.label + ' pequeno demais na foto (' + Math.round(pr.dist) + ' m' + (zm > 1.05 ? ', zoom ' + n1(zm) + 'x' : '') + '): use mais zoom ou chegue mais perto', warn: true };
+    // visada até 1,5 m antes do alvo (o próprio alvo não conta como obstáculo)
+    const k = Math.max(0, 1 - 1.5 / Math.max(1.5, pr.dist)), ex = c.x + (p.x - c.x) * k, ey = c.y + 0.2 + (p.y - c.y - 0.2) * k, ez = c.z + (p.z - c.z) * k;
+    if (W.combat && !W.combat.los(c.x, c.y + 0.2, c.z, ex, ey, ez)) return { msg: 'Tem algo na frente ' + o.de + ' ' + o.label + ': mude de posição', warn: true };
+    const off = Math.max(Math.abs(pr.nx), Math.abs(pr.ny));
+    const q = Math.round(Math.max(40, 100 - off * 50 - Math.max(0, eff - 20) * 1.5 - Math.max(0, zm / 7 - 1) * 5));
+    o.done = true; shots.push(q);
+    const left = wt.filter((x) => !x.done).length;
+    return { msg: '✓ Foto ' + o.de + ' ' + o.label + ' (qualidade ' + q + ')' + (left ? ' · faltam ' + left : ' · todos! Volte ao bunker seguro') };
+  }
 
   /* ---- pulverização: marca as células debaixo da faixa ---- */
   function sprayStep(dt, d) {
@@ -97,6 +200,7 @@
     if (msgQ) { const m = msgQ; msgQ = null; return m; }
     if (!running && d.airborne) running = true;
     if (running && d.state !== 'crashed') time += dt;
+    if (WAR[type]) return warStep(dt, d);
     if (type === 'spray') {
       sprayStep(dt, d);
       if (coverage() >= 0.95) {
@@ -127,6 +231,7 @@
     return { z, nx: z > 0.1 ? x / (z * t * aspect) : 9, ny: z > 0.1 ? y / (z * t) : 9, dist: Math.hypot(qx, qy, qz) };
   }
   function photo(ctx) {
+    if (type === 'recon' && !done) return reconPhoto(ctx);
     if (type !== 'inspect' || done) return null;
     const p = POINTS[pIdx];
     if (!p) return null;
@@ -150,6 +255,12 @@
     if (done) return null;
     if (type === 'inspect') { const p = POINTS[pIdx]; return p ? { x: p.x, y: p.y, z: p.z, label: p.label } : null; }
     if (type === 'spray') return { x: (FIELD.x0 + FIELD.x1) / 2, y: 3, z: (FIELD.z0 + FIELD.z1) / 2, label: 'Talhão de soja' };
+    if (type === 'infil') return { x: table.x, y: table.y, z: table.z, label: 'Mesa de mapas' };
+    if (WAR[type]) {
+      const home = { x: homeSafe.x, y: 1, z: homeSafe.z, label: 'Bunker seguro' };
+      if (type === 'recon') { const o = wt.find((x) => !x.done); if (!o) return home; const p = o.get(); return { x: p.x, y: p.y, z: p.z, label: o.label }; }
+      const o = wt.find((x) => !x.done); return o ? { x: o.v.x, y: 1.5, z: o.v.z, label: o.label } : home;
+    }
     return null;
   }
   function panel(d) {
@@ -157,14 +268,21 @@
       const tank = d && d.load != null ? Math.round(d.load) + ' L' : '';
       return 'Cobertura <b>' + Math.round(coverage() * 100) + '%</b> (meta 95%) · Desperdício <b>' + n1(waste) + ' L</b> · Tanque <b>' + tank + '</b> · Tempo <b>' + fmt(time) + '</b>' + (done ? ' · <b>FIM</b>' : '');
     }
+    if (type === 'recon') return 'Fotos <b>' + wt.filter((o) => o.done).length + '/5</b> · Tempo <b>' + fmt(time) + '</b> · Batidas <b>' + hits + '</b>' + (done ? ' · <b>COMPLETO</b>' : '');
+    if (type === 'strike') return 'Caminhões <b>' + wDone + '/' + wt.length + '</b> · Granadas <b>' + (d && d.bombs != null ? d.bombs : 0) + '</b> · Tempo <b>' + fmt(time) + '</b>' + (done ? ' · <b>FIM</b>' : '');
+    if (type === 'armor') return 'Tanques <b>' + wDone + '/2</b> · Drone <b>' + Math.min(drones, 3) + '/3</b> · Tempo <b>' + fmt(time) + '</b>' + (done ? ' · <b>FIM</b>' : '');
+    if (type === 'infil') return 'Mesa de mapas · Tempo <b>' + fmt(time) + '</b> · Batidas <b>' + hits + '</b>' + (done ? ' · <b>COMPLETO</b>' : '');
     if (type === 'inspect') return 'Pontos <b>' + Math.min(pIdx, POINTS.length) + '/' + POINTS.length + '</b> · Tempo <b>' + fmt(time) + '</b> · Batidas <b>' + hits + '</b>' + (done ? ' · <b>COMPLETO</b>' : '');
     return '';
   }
-  function stop() { if (plane) { plane.visible = plane.userData.edge.visible = false; marker.visible = false; base.visible = false; } type = null; }
+  function stop() { if (plane) { plane.visible = plane.userData.edge.visible = false; marker.visible = false; marker.scale.setScalar(1); base.visible = false; } type = null; }
 
   const n1 = (v) => v.toFixed(1).replace('.', ',');
   const fmt = (t) => { const m = Math.floor(t / 60), s = Math.floor(t - m * 60); return m + ':' + (s < 10 ? '0' : '') + s; };
   const grade = (v) => (v >= 90 ? 'A' : v >= 75 ? 'B' : v >= 60 ? 'C' : 'D');
 
-  window.Missions = { init, start, stop, startPos, step, onEvent, photo, target, panel, coverage, FIELD, POINTS, MODEL: { spray: 'agras', inspect: 'm350' } };
+  window.Missions = { init, start, fresh, stop, startPos, step, onEvent, photo, target, panel, coverage, FIELD, POINTS,
+    isWar: (t) => !!WAR[t], photoMission: (t) => t === 'inspect' || t === 'recon',
+    MODEL: { spray: 'agras', inspect: 'm350', recon: 'mavic', strike: 'mavic', armor: 'fpv7', infil: 'avata' },
+    LOAD: { recon: 'none', strike: 'drop', armor: 'none', infil: 'none' } };
 })();
