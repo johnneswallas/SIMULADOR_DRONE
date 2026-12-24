@@ -35,6 +35,7 @@ Os programas prontos (`SimuladorDrone.exe` e `SimuladorDrone.apk`) estão nas **
   - `js/war.js`: a zona de guerra (trincheiras, bunkers, veículos, soldados, tiros).
   - `js/craft.js`: os modelos 3D do Avata 2, Matrice 350 e Agras T50.
   - `js/fpv.js`: o drone FPV de ataque (física acro, bateria, enlace, OSD, modelo 3D).
+  - `js/missions.js`: missões dos drones de trabalho (pulverização com o Agras, inspeção da linha com a Matrice 350).
 - `js/life.js`: carros, caminhões, pessoas, vacas, galinhas e trator.
 - `js/exercises.js`: exercícios, incluindo o Campo de treinamento e o Contra o relógio. No Contra o relógio o sinal não cai.
 - `js/input.js`: manete, teclado e ações. `window.__np` é a manete repassada pelo app Android.
@@ -230,6 +231,30 @@ Correções depois do primeiro teste do executável v7:
   - ou carga kamikaze, que detona na batida;
   - o peso reduz velocidade e subida e gasta mais bateria. O Mini quase não sai do chão.
 - **Parque maior** (480 × 520 m) com trilha externa, gramados novos e bosque de árvores maiores. Mais árvores grandes (até 24 m) pelo mapa.
+
+Segunda rodada de correções do v7:
+- **FPV:**
+  - o drone voltava invisível depois de detonar (o "explodiu" ficava gravado no voo seguinte). Corrigido.
+  - os sentidos dos comandos foram conferidos por teste e estão certos.
+  - no teclado, cada tecla vale meia alavanca; com Shift, a alavanca inteira.
+  - o mapa dos controles está nos ajustes.
+- **Modo treino do FPV** (ajustes, só no voo livre): bateria infinita, sinal infinito e batidas sem efeito (só avisa "Você bateu em …").
+- **Queda de qualquer drone:** na visão da câmera, a imagem vira chuvisco de "sem sinal", com o aviso vermelho por cima.
+- **Zona de guerra:**
+  - soldados não atravessam paredes nem andam sobre o bunker;
+  - crateras fora das trincheiras, estradas e cidades;
+  - dois bunkers seguros abertos para decolar, onde ninguém atira;
+  - segunda cidade destruída a sudoeste.
+- **Reabastecer:** pousar no ponto de decolagem (ou num bunker seguro) e desligar os motores enche o tanque do Agras e recarrega granadas e carga.
+- **Parque:**
+  - trilhas no bosque e cabanas;
+  - casas temáticas abertas, sem porta nem janela: bruxa, doces, castelinho e casa na árvore;
+  - parquinho com crianças brincando (balanço, escorregador, gangorra, gira-gira) e famílias fazendo piquenique.
+- **Pássaros** pelo mapa todo, menos na zona de guerra.
+- **Missões novas:**
+  - *Pulverização (Agras):* cobrir 95% do talhão de soja, de 1,5 a 6 m acima da planta e abaixo de 8 m/s. Nota por cobertura, desperdício e tempo.
+  - *Inspeção da linha (Matrice 350):* 6 fotos de 4 a 12 m, centralizadas, dos isoladores e topos das torres.
+  - Teste: `node testes/missoes.js`.
 
 ## Notas técnicas
 
