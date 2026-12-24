@@ -63,7 +63,12 @@
       C.set(color == null ? 0xffffff : color);
       const ax = p1[0] - p0[0], ay = p1[1] - p0[1], az = p1[2] - p0[2];
       const bx = p2[0] - p0[0], by = p2[1] - p0[1], bz = p2[2] - p0[2];
-      N.set(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx).normalize();
+      N.set(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx);
+      if (N.lengthSq() < 1e-12) { // dois cantos iguais (quadrilátero que virou triângulo): usa os outros
+        const cx = p3[0] - p0[0], cy = p3[1] - p0[1], cz = p3[2] - p0[2];
+        N.set(by * cz - bz * cy, bz * cx - bx * cz, bx * cy - by * cx);
+      }
+      N.normalize();
       const u0 = uv ? uv[0] : 0, v0 = uv ? uv[1] : 0, u1 = uv ? uv[2] : 1, v1 = uv ? uv[3] : 1;
       const pts = [[p0, u0, v0], [p1, u1, v0], [p2, u1, v1], [p0, u0, v0], [p2, u1, v1], [p3, u0, v1]];
       for (const [p, u, v] of pts) {

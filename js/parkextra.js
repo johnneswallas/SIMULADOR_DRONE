@@ -1,5 +1,5 @@
-/* Mais coisas para filmar no parque: ciclistas na trilha externa, um skatista na praça do coreto,
-   pedalinhos no lago e placas com o mapa nas entradas. */
+/* Mais coisas para filmar no parque: ciclistas na trilha externa, pedalinhos no lago novo
+   e placas com o mapa nas entradas. */
 (function () {
   'use strict';
   const BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -172,14 +172,6 @@
       return c;
     });
 
-    /* skatista: dá voltas na praça do coreto, com um empurrão de vez em quando */
-    const sk = { g: new THREE.Group(), a: 0, r: 15, x: 0, z: 0, h: 0, col: { type: 'sphere', x: 0, y: 1, z: 0, r: 0.6, label: 'skatista' } };
-    { const board = new THREE.Mesh(BOX, lam(0x7a3cff)); board.scale.set(0.22, 0.03, 0.8); board.position.y = 0.1; sk.g.add(board);
-      for (const z of [-0.28, 0.28]) { const w = new THREE.Mesh(BOX, lam(0xeeeeee)); w.scale.set(0.24, 0.06, 0.06); w.position.set(0, 0.04, z); sk.g.add(w); }
-      sk.r3 = rider(0x00b4d8, 0x2a3a5a, 0x222222); sk.r3.position.y = 0.12; sk.r3.rotation.y = Math.PI / 2; sk.g.add(sk.r3);
-      sk.r3.userData.arms.forEach((a, k) => { a.rotation.z = (k ? -1 : 1) * 0.9; }); }
-    scene.add(sk.g); dynamic.push(sk.col);
-
     /* pedalinhos no lago novo: passeiam devagar, desviam uns dos outros e do cais, e voltam para as vagas */
     const pedal = buildPedalos(scene, dynamic, o);
 
@@ -222,21 +214,14 @@
         c.r.userData.legs.forEach((l, k) => { l.rotation.x = -0.9 + Math.sin(ph + k * Math.PI) * 0.45; });
         c.col.x = c.x; c.col.z = c.z;
       }
-      sk.a += dt * 3.6 / sk.r; // 3,6 m/s
-      const push = (t % 4) < 0.7;
-      sk.x = GAZ.x + Math.cos(sk.a) * sk.r; sk.z = GAZ.z + Math.sin(sk.a) * sk.r; sk.h = Math.atan2(-Math.sin(sk.a), Math.cos(sk.a));
-      sk.g.position.set(sk.x, 0.04, sk.z); sk.g.rotation.y = -sk.h + Math.PI;
-      sk.r3.userData.legs[0].rotation.x = push ? Math.sin(t * 9) * 0.6 : 0;
-      sk.col.x = sk.x; sk.col.z = sk.z;
       pedal.update(dt, t);
     }
     const targets = {
       cyclist: () => ({ x: cyclists[0].x, y: 1.2, z: cyclists[0].z, label: 'Ciclista (camisa amarela)' }),
-      skater: () => ({ x: sk.x, y: 1.0, z: sk.z, label: 'Skatista' }),
       castle: () => ({ x: CA.x, y: 6, z: CA.z, label: 'Castelinho' }),
       playground: () => ({ x: PG.x, y: 1, z: PG.z, label: 'Parquinho' }),
     };
     return { update, targets, pedal };
   }
-  window.ParkExtra = { build };
+  window.ParkExtra = { build, rider };
 })();

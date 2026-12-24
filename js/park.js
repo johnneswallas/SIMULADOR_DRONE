@@ -284,7 +284,8 @@
     ribbon(spine, 2.8, false, 0xa08f70);
     const fun = buildFun(scene, add, mapItems, R);
     fun.paths.push(spine);
-    fun.excl.push({ x: SK.x, z: SK.z, r: 30 }, { x: dock.kiosk.x, z: dock.kiosk.z, r: 6 });
+    const skate = Skate.build(scene, add, dynamic, mapItems, SK);
+    fun.excl.push(...skate.excl, { x: dock.kiosk.x, z: dock.kiosk.z, r: 6 });
     fun.paths.forEach((p) => ribbon(p, 2.2, false, 0xa08f70));
     scene.add(pathM.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
     const placed = [];
@@ -348,7 +349,7 @@
     for (let i = 0; i < 4; i++) walkers.push({ kind: 'circle', x: GAZ.x, z: GAZ.z, r: 10.5, dir: R() < 0.5 ? -1 : 1, y: 0.04 });
     // trilha do bosque e os gramados novos
     for (let i = 0; i < Math.round(6 * QL + 1); i++) walkers.push({ kind: 'loop', pts: trail, speed: i % 2 ? 2.8 + R() * 0.5 : 1.2 + R() * 0.3, width: 1.6, y: 0.04 });
-    walkers.push(...fun.walkers);
+    walkers.push(...fun.walkers, ...skate.walkers);
     fun.paths.forEach((pp, k) => { const back = pp.concat(pp.slice(1, -1).reverse()); for (let i = 0; i < (k < 4 ? 2 : 1); i++) walkers.push({ kind: 'loop', pts: back, speed: 1.1 + R() * 0.4, width: 1.0, y: 0.04, kid: R() < 0.25 }); });
     LAWNS.slice(3).forEach((l) => { for (let i = 0; i < Math.round(4 * QL + 1); i++) walkers.push({ kind: 'area', area: { x0: l.x - l.r * 0.6, x1: l.x + l.r * 0.6, z0: l.z - l.r * 0.6, z1: l.z + l.r * 0.6 }, kid: R() < 0.4 }); });
 
@@ -371,6 +372,7 @@
       { id: 'parque3', name: 'Parque (gramado oeste)', x: LAWNS[1].x, z: LAWNS[1].z + 10, heading: Math.PI / 2 },
       { id: 'parque4', name: 'Parque (parquinho)', x: fun.PG.x + 20, z: fun.PG.z + 2, heading: -Math.PI / 2 },
       { id: 'parque5', name: 'Parque (castelinho e casas do bosque)', x: fun.CA.x, z: fun.CA.z + 20, heading: 0 },
+      { id: 'parque7', name: 'Parque (pista de skate)', x: SK.x + 23, z: SK.z - 3, heading: -Math.PI / 2 },
       { id: 'parque6', name: 'Parque (lago dos pedalinhos)', x: east2[0] + 8, z: east2[1] - 12, heading: -Math.PI / 2 },
     ];
 
@@ -383,6 +385,7 @@
       fun.update(time);
       fauna.update(dt, time, drone);
       extra.update(dt);
+      skate.update(dt);
     }
     // alvos para a filmagem
     const targets = {
@@ -391,8 +394,9 @@
       boat: () => ({ x: boats.boat.x, y: 1.2, z: boats.boat.z, label: 'Barco', v: boats.boat.v, h: boats.boat.h }),
       gazebo: () => ({ x: GAZ.x, y: 3.2, z: GAZ.z, label: 'Coreto' }),
       ...extra.targets,
+      ...skate.targets,
     };
-    return { dynamic, walkers, trees: smallTrees, update, attach, spots: spotList, inLake, targets, gazebo: GAZ, lake: LAKE, lake2: LAKE2, skate: SK, area: AREA, extra };
+    return { dynamic, walkers, trees: smallTrees, update, attach, spots: spotList, inLake, targets, gazebo: GAZ, lake: LAKE, lake2: LAKE2, skate: SK, area: AREA, extra, skatePark: skate };
   }
 
   /* ================= jet ski e barco ================= */
