@@ -37,7 +37,9 @@ Os programas prontos (`SimuladorDrone.exe` e `SimuladorDrone.apk`) estão nas **
   - `js/fpv.js`: o drone FPV de ataque (física acro, bateria, enlace, OSD, modelo 3D).
   - `js/missions.js`: missões dos drones de trabalho (pulverização com o Agras, inspeção da linha com a Matrice 350) e da zona de guerra (reconhecimento, ataque com granadas, FPV contra tanques, infiltração).
   - `js/focus.js`: modos de foco como no DJI (ActiveTrack, Spotlight, POI).
-  - `js/parkextra.js`: ciclistas, skatista, pedalinhos e placas com o mapa do parque.
+  - `js/parkextra.js`: ciclistas, pedalinhos do lago novo e placas com o mapa do parque.
+  - `js/skate.js`: pista de skate com bowl e os skatistas.
+  - `js/hollow.js`: prédios e casas vazados e os portões do desafio "Por dentro dos prédios".
 - `js/life.js`: carros, caminhões, pessoas, vacas, galinhas e trator.
 - `js/exercises.js`: exercícios, incluindo o Campo de treinamento e o Contra o relógio. No Contra o relógio o sinal não cai.
 - `js/input.js`: manete, teclado e ações. `window.__np` é a manete repassada pelo app Android.
@@ -279,3 +281,17 @@ Terceira rodada do v7:
 - **Praças das cidades:** cachorros (latem sozinhos de vez em quando, latido mais alto), pombos e passarinhos.
 - **Parque:** ciclistas na trilha externa, skatista na praça do coreto, pedalinhos no lago, casal com cachorro e placas com o mapa nas entradas. A filmagem passou a ter 8 planos: parallax no coreto, ActiveTrack do ciclista, revelação do castelinho e zenital do parquinho, além dos 4 de antes.
 - Testes novos: `testes/foco.js` (os 3 modos de foco seguindo um alvo andando).
+
+Quarta rodada do v7:
+- **Parque maior, com cerca:** gradil verde em volta do parque todo, com portões de tijolo nas entradas. O parque cresceu para oeste (agora 900 × 520 m), e a trilha dos ciclistas dá a volta nele inteiro.
+- **Lagos:** o lago velho ficou ~15% maior e só tem o jet ski e o barco. O lago novo (~210 × 140 m, maior que o velho) tem pista em volta, cais em T com 4 vagas, quiosque de aluguel com fila e 8 pedalinhos (cisnes e barquinhos com cobertura). Eles passeiam, desviam uns dos outros e voltam às vagas de vez em quando.
+- **Pista de skate** (ao sul do lago novo; lugar de decolagem "Parque (pista de skate)"):
+  - bowl de 2,6 m sobre um deque, com escada, além de um par de quarter pipes, funbox, corrimão e escadinha; colisão em tudo (as curvas viram degraus finos);
+  - 2 skatistas se revezam no bowl com aéreos, 1 vai e volta nos quarter pipes, 1 anda na funbox e desliza no corrimão;
+  - plateia sentada na borda do bowl.
+- **Prédios e casas vazados** (contorno azul-claro no mapa e no radar):
+  - 6 prédios no centro: 2 túneis no térreo, andar aberto com colunas, corredor em L, átrio aberto no teto e chaminé em S (entra embaixo, sobe por dentro e sai em cima);
+  - 2 prédios na cidadezinha: túnel e andar aberto;
+  - 8 casas (5 no bairro, 3 na cidadezinha) com porta (amarela, aberta) e janelas abertas na frente e no fundo; nas de 2 andares dá para subir pelo vão do piso e sair pela janela de cima.
+- **Desafio "Por dentro dos prédios":** 32 portões passando por todos eles, a partir da base; cada batida soma 3 s; recorde por piloto.
+- Testes novos: `testes/vazados.js` (voa por dentro de cada prédio, de cada casa e do bowl com a física de verdade e conta batidas) e `testes/fotos.js` (várias fotos de conferência numa abertura só).
