@@ -828,6 +828,30 @@
   /* ---------------- menus ---------------- */
   const menu = $('menu');
   const panels = ['pMain', 'pSet', 'pPad', 'pHelp', 'pSpot', 'pUser'];
+  // Ajuda: tópicos; "Ajustes" é montado a partir das próprias linhas dos ajustes (nome + explicação)
+  function helpTopic(id, anchor) {
+    document.querySelectorAll('.helpsec').forEach((e) => e.classList.toggle('on', e.id === id));
+    document.querySelectorAll('[data-help]').forEach((b) => b.classList.toggle('on', b.dataset.help === id));
+    if (anchor) { const t = document.getElementById(anchor); if (t) t.scrollIntoView({ block: 'start' }); }
+  }
+  (function buildSetHelp() {
+    const out = $('hSet'); let html = '', n = 0;
+    for (const el of $('pSet').children) {
+      if (el.matches('h3.sec')) {
+        const name = el.childNodes[0].textContent.trim(); n++;
+        html += '<h4 id="hs' + n + '">' + name + '</h4>';
+        const q = document.createElement('button'); q.className = 'q'; q.textContent = '?'; q.title = 'Explicação'; const k = n;
+        q.addEventListener('click', () => { showPanel('pHelp'); helpTopic('hSet', 'hs' + k); }); el.appendChild(q);
+      } else if (el.matches('.row')) {
+        const lab = el.querySelector('label'); if (!lab) continue;
+        const sm = lab.querySelector('small'), name = lab.childNodes[0].textContent.trim();
+        if (sm) html += '<p><b>' + name + ':</b> ' + sm.innerHTML + '</p>';
+      } else if (el.matches('p.note')) html += '<p>' + el.innerHTML + '</p>';
+    }
+    out.innerHTML = html;
+  })();
+  document.querySelectorAll('[data-help]').forEach((b) => b.addEventListener('click', () => helpTopic(b.dataset.help)));
+  helpTopic('hCmd');
   function showPanel(id) {
     panels.forEach((p) => { $(p).style.display = p === id ? 'block' : 'none'; });
     if (id === 'pPad') { buildPadTables(); refreshMenuBtns(); }

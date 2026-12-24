@@ -256,6 +256,10 @@ body.craft-fpv.vfpv #vnoise, body.camlost #vnoise { display: block; }
 body.craft-fpv #hud .top, body.craft-fpv #hud .dside, body.craft-fpv #navd, body.craft-fpv #camInfo, body.craft-fpv #gimbal, body.craft-fpv #hBattBar { display: none !important; }
 body.craft-fpv.vfpv #view { filter: saturate(.8) contrast(1.08) brightness(1.03); }
 .fpvset { display: none; } body.craft-fpv .fpvset, body.model-fpv .fpvset { display: block; }
+#pSet .row label small, #pSet p.note { display: none; }
+.helptabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; } .helptabs button { padding: 6px 10px; } .helptabs button.on { background: var(--acc); color: #000; }
+.helpsec { display: none; } .helpsec.on { display: block; } #hSet h4 { margin: 10px 0 2px; color: var(--acc); } #hSet p { margin: 2px 0 6px; }
+h3.sec .q { float: right; padding: 0 9px; border-radius: 50%; font-size: 13px; }
 body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu-open #hud { display: none !important; }
 #tankInfo { position: fixed; left: 50%; top: 88px; transform: translateX(-50%); background: rgba(0,0,0,.5); color: #fff; padding: 4px 12px; border-radius: 8px; font: 600 14px system-ui, sans-serif; pointer-events: none; z-index: 5; }
 </style>
@@ -318,24 +322,24 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
   <div id="padLegend"></div>
   <div class="card" id="pMain">
     <h1>Simulador de Voo de Drone</h1>
-    <p class="sub">Drone de câmera com GPS, comandos no padrão das alavancas (Modo 1, 2 ou 3), vento, rajadas e obstáculos. Cidade com trânsito, bairro, fazenda com animais, de dia ou de noite.</p>
+    
     <div id="pilotLine"></div>
     <div class="status" id="padStatus">Procurando manete…</div>
     <div class="grid">
       <button class="big primary" id="bResume" style="display:none"><b>▶ Continuar voo</b><span>Voltar para onde parou</span></button>
-      <button class="big" id="bFree"><b>Voo livre</b><span>Escolha no mapa de onde decolar: cidades, indústria, fazendas, laje de prédio</span></button>
-      <button class="big" data-ex="rings"><b>Percurso de argolas</b><span>15 argolas: entre árvores, sob os fios e entre os prédios</span></button>
-      <button class="big" data-ex="landing"><b>Pouso de precisão</b><span>5 alvos, um deles no telhado de um prédio</span></button>
-      <button class="big" data-ex="course"><b>Campo de treinamento</b><span>20 checkpoints: slalom, túnel, janela, cubo, órbita, mergulho</span></button>
-      <button class="big" data-ex="timed"><b>Contra o relógio</b><span>Checkpoints pelo mapa todo; cada um dá mais tempo</span></button>
-      <button class="big" id="bFpv"><b>Drone FPV de ataque</b><span>7" em modo acro, com ogiva, sem GPS: voe para a zona de guerra e acerte os pontos fracos</span></button>
-      <button class="big" data-ex="spray"><b>Pulverização (Agras)</b><span>Cubra o talhão de soja sem desperdiçar; reabasteça na base</span></button>
-      <button class="big" data-ex="inspect"><b>Inspeção da linha (Matrice 350)</b><span>Fotos de perto dos isoladores e topos das torres de alta tensão</span></button>
-      <button class="big" data-ex="film"><b>Filmagem no parque</b><span>4 planos com nota: seguir o corredor, órbita no coreto, jet ski e travelling do barco</span></button>
-      <button class="big" data-panel="pPad"><b>Manete</b><span>Testar e configurar os botões e as alavancas</span></button>
-      <button class="big" data-panel="pSet"><b>Ajustes</b><span>Vento, colisões, modo das alavancas, sensibilidade</span></button>
-      <button class="big" data-panel="pHelp"><b>Comandos</b><span>Como pilotar e o que cada botão faz</span></button>
-      <button class="big" data-panel="pUser"><b>Pilotos</b><span>Trocar de piloto, criar novo, tempo jogado e recordes</span></button>
+      <button class="big" id="bFree"><b>Voo livre</b><span>Escolha de onde decolar</span></button>
+      <button class="big" data-ex="rings"><b>Percurso de argolas</b><span>15 argolas</span></button>
+      <button class="big" data-ex="landing"><b>Pouso de precisão</b><span>5 alvos</span></button>
+      <button class="big" data-ex="course"><b>Campo de treinamento</b><span>20 checkpoints</span></button>
+      <button class="big" data-ex="timed"><b>Contra o relógio</b><span>Pelo mapa todo</span></button>
+      <button class="big" id="bFpv"><b>Drone FPV de ataque</b><span>Acro, ogiva, sem GPS</span></button>
+      <button class="big" data-ex="spray"><b>Pulverização (Agras)</b><span>Talhão de soja</span></button>
+      <button class="big" data-ex="inspect"><b>Inspeção da linha (Matrice 350)</b><span>Linha de alta tensão</span></button>
+      <button class="big" data-ex="film"><b>Filmagem no parque</b><span>Planos com nota</span></button>
+      <button class="big" data-panel="pPad"><b>Manete</b><span>Botões e alavancas</span></button>
+      <button class="big" data-panel="pSet"><b>Ajustes</b><span>Vento, realismo, drone</span></button>
+      <button class="big" data-panel="pHelp"><b>Ajuda</b><span>Comandos e explicações</span></button>
+      <button class="big" data-panel="pUser"><b>Pilotos</b><span>Trocar, criar, recordes</span></button>
     </div>
   </div>
 
@@ -497,7 +501,9 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
   </div>
 
   <div class="card" id="pHelp" style="display:none">
-    <h2>Comandos</h2>
+    <h2>Ajuda</h2>
+    <div class="helptabs"><button data-help="hCmd">Comandos</button><button data-help="hTips">Dicas de voo</button><button data-help="hDrones">Drones e FPV</button><button data-help="hWar">Zona de guerra</button><button data-help="hMis">Missões</button><button data-help="hFocus">Foco e zoom</button><button data-help="hSet">Ajustes</button></div>
+    <div class="helpsec" id="hCmd">
     <p><b>Modo 2</b> (padrão): alavanca <b>esquerda</b> = subir/descer e girar; alavanca <b>direita</b> = frente/trás e lados.</p>
     <table>
       <tr><th>Ação</th><th>Manete</th><th>Teclado</th></tr>
@@ -519,7 +525,8 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
       <tr><td>Tela limpa (completa / mínima / só a imagem)</td><td>Clique na alavanca direita</td><td><span class="kbd">V</span></td></tr>
       <tr><td>Tirar foto (da câmera do drone)</td><td>Clique na alavanca esquerda</td><td><span class="kbd">P</span></td></tr>
     </table>
-    <div class="note">
+    </div>
+    <div class="helpsec note" id="hTips">
       <b>Pousar na mão:</b> desça com a alavanca de subir/descer toda para baixo; ao tocar o chão, continue segurando até os motores pararem.<br>
       <b>GPS (Cine/Normal/Sport):</b> soltou as alavancas, o drone freia e fica parado no lugar, segurando contra o vento até o limite dele.<br>
       <b>ATTI (sem GPS):</b> o drone só segura a altura; com as alavancas soltas ele é levado pelo vento. É o melhor treino para emergência.<br>
@@ -535,6 +542,38 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
       <b>Contra o relógio:</b> voe até a coluna de luz; cada checkpoint dá mais tempo. Acabou o tempo, acabou o jogo.<br>
       <b>Celular:</b> as alavancas ficam nos cantos de baixo e os botões em cima; a manete Bluetooth também funciona.
     </div>
+    <div class="helpsec note" id="hDrones">
+      <b>Mini, Air e Mavic:</b> drones de câmera com GPS. O Mini é leve (sofre com vento), o Mavic é o mais rápido e estável.<br>
+      <b>Avata 2:</b> drone de dutos para voar perto e por dentro das coisas.<br>
+      <b>Matrice 350:</b> drone de inspeção (grande, pesado, câmera com zoom forte, aguenta vento).<br>
+      <b>Agras:</b> drone de pulverização. O botão FOTO liga e desliga o spray; o peso do tanque cheio deixa ele lento.<br>
+      <b>FPV 7":</b> sem GPS e sem estabilização (ACRO): a alavanca manda girar e o drone fica na inclinação em que você deixar. Para voar: incline para frente e dose o acelerador. <b>ANGLE</b> (tecla M) nivela sozinho para treinar.<br>
+      Controles do FPV (modo 2): esquerda ↕ acelerador (meio = pairar), ↔ girar; direita ↕ inclinar frente/trás, ↔ inclinar para os lados. Teclado: W/S, A/D, setas (meia alavanca; com Shift, a alavanca toda). T arma e desarma; ao armar o drone só obedece depois que as alavancas voltam ao meio.<br>
+      <b>Treino do FPV</b> (Ajustes, só no voo livre): bateria infinita, sinal infinito e batidas sem efeito.<br>
+      <b>Reabastecer:</b> pouse no ponto de decolagem (ou num bunker seguro) e desligue os motores: o tanque enche e a carga volta.
+    </div>
+    <div class="helpsec note" id="hWar">
+      <b>Zona de guerra</b> (cercada, no nordeste do mapa): trincheiras, bunker de comando, casamatas, tanques, antiaéreas, bloqueadores de sinal e duas cidades destruídas. Com a hostilidade ligada, os soldados atiram no drone quando o veem.<br>
+      <b>Bunkers seguros:</b> dois, abertos, no oeste dentro da cerca. Lá dentro ninguém atira; pousar com motores desligados recarrega a carga.<br>
+      <b>Carga no DJI</b> (Ajustes → Zona de guerra): granadas (botão FOTO solta) ou kamikaze (detona na batida). Só funciona dentro da cerca. O peso deixa o drone lento.<br>
+      <b>Pontos fracos:</b> caminhão destrói com qualquer carga; blindado só pela escotilha; tanque pela escotilha ou a grade do motor (imobiliza). A gaiola por cima protege.<br>
+      <b>Bloqueadores (REB):</b> perto deles o vídeo e o rádio do FPV caem. Fibra óptica é imune.
+    </div>
+    <div class="helpsec note" id="hMis">
+      <b>Pulverização (Agras):</b> cubra 95% do talhão de soja de 1,5 a 6 m acima da planta e abaixo de 8 m/s. Fora disso é desperdício.<br>
+      <b>Inspeção (Matrice 350):</b> fotografe os pontos laranja da linha de 4 a 12 m, com o ponto no meio da foto.<br>
+      <b>Zona de guerra:</b> reconhecimento (fotos dos alvos), ataque com granadas aos caminhões, FPV contra tanques e infiltração no bunker. Hostilidade sempre ligada.<br>
+      <b>Filmagem no parque:</b> planos com nota pelo enquadramento, suavidade e distância.
+    </div>
+    <div class="helpsec note" id="hFocus">
+      <b>Foco (como no DJI):</b> deixe o alvo (pessoa, cachorro, carro, barco) na mira do meio e aperte <span class="kbd">F</span> ou o botão Foco da tela. O alvo fica marcado.<br>
+      <b>ActiveTrack:</b> o drone segue o alvo sozinho, atrás dele; as alavancas mudam a distância e a altura.<br>
+      <b>Spotlight:</b> você voa e a câmera (e o nariz) ficam no alvo.<br>
+      <b>POI:</b> o drone dá voltas em torno do alvo; a alavanca de lado muda a velocidade e o sentido.<br>
+      Troque o modo com <span class="kbd">Y</span> ou o botão da tela; <span class="kbd">F</span> de novo ou Parar cancela. Se o alvo some atrás de algo, o foco cai.<br>
+      <b>Zoom:</b> roda do mouse ou <span class="kbd">Z</span>/<span class="kbd">X</span>, ou os botões +/− da tela. Cada drone tem o seu (Mini até 4x digital, Air 3x, Mavic 3 tele 7x e 28x híbrido, Matrice 56x). Zoom digital alto perde qualidade.
+    </div>
+    <div class="helpsec note" id="hSet"></div>
     <div class="back"><button data-panel="pMain">← Voltar</button></div>
   </div>
 </div>
