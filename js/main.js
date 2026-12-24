@@ -274,6 +274,12 @@
 
   let view = settings.view;
   let gimbal = 0, camYaw = drone.heading; // o DJI liga com a câmera no horizonte
+  // zoom da câmera de cada drone: max = até onde vai, opt = até onde é ótico (acima disso é digital e perde qualidade)
+  const ZOOM = { mini: { max: 4, opt: 1 }, air: { max: 9, opt: 3 }, mavic: { max: 28, opt: 7 }, avata: { max: 2, opt: 1 }, m350: { max: 56, opt: 23 }, agras: { max: 2, opt: 1 } };
+  let zoom = 1;
+  const zoomOf = () => ZOOM[settings.model] || { max: 1, opt: 1 };
+  function setZoom(z) { const Z = zoomOf(); zoom = Math.max(1, Math.min(Z.max, z)); }
+  $('view') && $('view').addEventListener('wheel', (e) => { if (!paused && !isFpv()) { setZoom(zoom * Math.exp(-e.deltaY * 0.0015)); e.preventDefault(); } }, { passive: false });
   let paused = true, started = false, crashWhy = '';
   const fired = {};
   const pending = { takeoff: false, rth: false, stop: false, csc: false };
@@ -314,7 +320,7 @@
     applySettings();
     env.wind.g.x = env.wind.g.y = env.wind.g.z = 0;
     NavEnv.reset(nav); env.nav = nav.st; poses.length = 0;
-    gimbal = 0; camYaw = drone.heading; crashWhy = '';
+    gimbal = 0; camYaw = drone.heading; crashWhy = ''; zoom = 1; if (window.Focus) Focus.cancel();
     snapCamera();
   }
   function startExercise(t) {
@@ -458,7 +464,7 @@
       camera.position.set(camOverride.p[0], camOverride.p[1], camOverride.p[2]); camera.lookAt(camOverride.t[0], camOverride.t[1], camOverride.t[2]); camera.updateMatrixWorld(); return;
     }
     const near = view === 'fpv' ? 0.03 : 0.1;
-    const fov = view === 'fpv' && isFpv() ? settings.fpvFov : FOV[view];
+    const fov = view === 'fpv' && isFpv() ? settings.fpvFov : view === 'fpv' && zoom > 1.001 ? 2 * Math.atan(Math.tan(FOV.fpv / 2 * DEG) / zoom) / DEG : FOV[view];
     if (camera.fov !== fov || camera.near !== near) { camera.fov = fov; camera.near = near; camera.updateProjectionMatrix(); }
     if (view === 'fpv' && isFpv() && drone.q) { // câmera presa no corpo, inclinada para cima
       TV.set(0, 0.03, -0.09).applyQuaternion(drone.q);
@@ -539,7 +545,19 @@
     if (b.gimbalUp.down && linkOk) gimbal += 40 * DEG * dt;
     if (b.gimbalDown.down && linkOk) gimbal -= 40 * DEG * dt;
     gimbal = Sim.clamp(gimbal, -90 * DEG, 20 * DEG);
-    if (b.stop.edge) pending.stop = true;
+    if (b.stop.edge) { pending.stop = true; if (Focus.active()) { Focus.cancel(); HUD.toast('Foco cancelado', 1.5); } }
+    // zoom e foco (só nos DJI)
+    if (!isFpv()) {
+      if (b.zoomIn.down) setZoom(zoom * Math.exp(1.3 * dt));
+      if (b.zoomOut.down) setZoom(zoom * Math.exp(-1.3 * dt));
+      if ((b.zoomIn.edge || b.zoomOut.edge) && zoomOf().max <= 1.01) HUD.toast(Sim.MODELS[settings.model].short + ' não tem zoom', 1.5);
+      if (b.focusMode.edge) HUD.toast('Modo de foco: ' + Focus.nextMode(), 1.5);
+      if (b.focus.edge) {
+        if (Focus.active()) { Focus.cancel(); HUD.toast('Foco cancelado', 1.5); }
+        else if (!drone.airborne) HUD.toast('Decole antes de marcar o alvo', 2);
+        else { const l = Focus.pick(drone, camera, env.dynamic || world.dynamic); HUD.toast(l ? Focus.modeName() + ': ' + l + ' (Q solta, E troca o modo)' : 'Nenhum alvo no meio da tela: ponha a pessoa, carro ou barco na mira e aperte de novo', 2.5); }
+      }
+    }
     if (b.tod.edge) {
       settings.tod = { day: 'dusk', dusk: 'night', night: 'day' }[settings.tod] || 'day';
       saveSettings(); applySettings(); $('sTod').value = settings.tod;
@@ -553,7 +571,7 @@
     } else if (b.photo.edge && !isFpv() && settings.djiLoad === 'drop') {
       if (drone.bombs > 0) dropBomb(); else HUD.toast(drone.pay === 0 && !(drone.bombs > 0) && (BOMBS[settings.model] || 0) ? 'Sem granadas: recomece o voo para recarregar' : (Sim.MODELS[settings.model].short + ' não leva granadas'), 2);
     } else if (b.photo.edge && Exercises.type() === 'inspect') { // inspeção: a foto é avaliada (não vai para o disco)
-      const r = Missions.photo({ drone, gimbal, aspect: camera.aspect });
+      const r = Missions.photo({ drone, gimbal, aspect: camera.aspect, zoom });
       const fl = $('flash'); fl.style.transition = 'none'; fl.style.opacity = 0.75; void fl.offsetWidth; fl.style.transition = 'opacity .35s'; fl.style.opacity = 0;
       Sound.shutter(settings);
       if (r) HUD.toast(r.msg, r.big ? 7 : 3.5);
@@ -694,13 +712,23 @@
       NavEnv.update(nav, drone, { dt, tod: settings.tod, pilot: world.pilot, gps: settings.gpsReal, mag: settings.magReal,
         link: Exercises.type() === 'timed' ? 'perfect' : settings.linkReal, range: settings.range, lag: settings.vidLag });
       env.nav = nav.st; env.pilot = world.pilot; env.navCtx = nav; env.war = world.war;
+      // foco: o piloto automático gera as alavancas (a física e os sensores seguem valendo)
+      let ctl = inp.ctl;
+      if (Focus.active()) {
+        if (isFpv() || drone.state !== 'flying' || !drone.airborne) { if (isFpv() || drone.state === 'crashed' || drone.state === 'off') Focus.cancel(); }
+        else {
+          const fr = Focus.control({ drone, ctl: inp.ctl, dt, vH: (Sim.MODES[drone.mode] || Sim.MODES.normal).vH, los: (a, c) => NavEnv.lineOfSight(nav, a, c) });
+          if (fr && fr.lost) HUD.toast(fr.lost, 2.5);
+          if (fr && fr.ctl) { ctl = fr.ctl; gimbal = fr.gimbal; }
+        }
+      }
       acc += dt;
       while (acc >= STEP) {
         const prev = { x: drone.pos.x, y: drone.pos.y, z: drone.pos.z };
         preSpd = Math.hypot(drone.vel.x, drone.vel.y, drone.vel.z);
         Sim.windStep(env.wind, STEP);
         (isFpv() ? Fpv.step : Sim.step)(drone, STEP, {
-          thr: inp.ctl.thr, yaw: inp.ctl.yaw, pitch: inp.ctl.pitch, roll: inp.ctl.roll,
+          thr: ctl.thr, yaw: ctl.yaw, pitch: ctl.pitch, roll: ctl.roll,
           csc: pending.csc, takeoff: pending.takeoff, rth: pending.rth, stop: pending.stop, linkLost: nav.st.lost,
         }, env);
         pending.csc = pending.takeoff = pending.rth = pending.stop = false;
@@ -809,6 +837,14 @@
       rthNeed = 10 + (hd / (Sim.MODELS[settings.model].rthV || 12) + alt / 3 + 25) / env.battery.capS * 100 * 1.25;
     }
 
+    // caixa do alvo do foco e indicador de zoom (zoom digital alto = imagem borrada)
+    const fb = $('focusBox'), sb = started && !paused ? Focus.screenBox(camera, innerWidth, innerHeight) : null;
+    fb.style.display = sb ? 'block' : 'none';
+    if (sb) { fb.style.left = sb.x + 'px'; fb.style.top = sb.y + 'px'; fb.firstChild.textContent = Focus.modeName() + ' · ' + Focus.label(); }
+    const zi = $('zoomInfo'), zon = view === 'fpv' && zoom > 1.01 && !isFpv(), dig = zoom / zoomOf().opt;
+    zi.style.display = zon ? 'block' : 'none';
+    if (zon) zi.textContent = zoom.toFixed(zoom < 10 ? 1 : 0).replace('.', ',') + 'x' + (dig > 1.01 ? ' digital' : '');
+    renderer.domElement.style.filter = zon && dig > 1.5 ? 'blur(' + Math.min(2.5, (dig - 1.5) * 0.35).toFixed(2) + 'px)' : '';
     HUD.update({
       battOn: !!env.battery, battLeft: env.battery ? drone.batt / 100 * env.battery.capS : 0,
       drone, view, wind: windShown, windMean: Math.hypot(base.x, base.z) * shear, capacity, capSport, homeDist, homeSpd, nav: nav.st,

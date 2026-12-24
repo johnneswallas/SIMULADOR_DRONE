@@ -27,10 +27,15 @@
     { id: 'tod', label: 'Dia / entardecer / noite', key: 'N' },
     { id: 'clean', label: 'Tela limpa (informações)', key: 'V' },
     { id: 'photo', label: 'Tirar foto', key: 'P' },
+    { id: 'focus', label: 'Foco: marcar / soltar o alvo', key: 'Q' },
+    { id: 'focusMode', label: 'Foco: trocar o modo', key: 'E' },
+    { id: 'zoomIn', label: 'Zoom: aproximar', key: 'X' },
+    { id: 'zoomOut', label: 'Zoom: afastar', key: 'Z' },
   ];
   const KEYMAP = {
     takeoff: ['KeyT'], rth: ['KeyH'], stop: ['Space'], view: ['KeyC'], mode: ['KeyM'], atti: ['KeyG'],
     gimbalUp: ['KeyR', 'PageUp'], gimbalDown: ['KeyF', 'PageDown'], reset: ['Backspace'], menu: ['Escape'], tod: ['KeyN'], clean: ['KeyV'], photo: ['KeyP'],
+    focus: ['KeyQ'], focusMode: ['KeyE'], zoomIn: ['KeyX', 'Equal', 'NumpadAdd'], zoomOut: ['KeyZ', 'Minus', 'NumpadSubtract'],
   };
   const DEFAULT_MAP = {
     axes: { lx: { i: 0, inv: false }, ly: { i: 1, inv: true }, rx: { i: 2, inv: false }, ry: { i: 3, inv: true } },

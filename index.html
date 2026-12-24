@@ -260,6 +260,10 @@ body.craft-fpv.vfpv #view { filter: saturate(.8) contrast(1.08) brightness(1.03)
 .helptabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; } .helptabs button { padding: 6px 10px; } .helptabs button.on { background: var(--acc); color: #000; }
 .helpsec { display: none; } .helpsec.on { display: block; } #hSet h4 { margin: 10px 0 2px; color: var(--acc); } #hSet p { margin: 2px 0 6px; }
 h3.sec .q { float: right; padding: 0 9px; border-radius: 50%; font-size: 13px; }
+#focusBox { position: fixed; width: 70px; height: 70px; margin: -35px 0 0 -35px; border: 2px solid #2ee86b; border-radius: 6px; pointer-events: none; display: none; z-index: 5; box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+#focusBox span { position: absolute; top: -22px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: rgba(0,0,0,.6); color: #2ee86b; font: 600 12px system-ui, sans-serif; padding: 1px 6px; border-radius: 4px; }
+#zoomInfo { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); background: rgba(0,0,0,.5); color: #fff; font: 700 16px system-ui, sans-serif; padding: 4px 10px; border-radius: 8px; pointer-events: none; display: none; z-index: 5; }
+body.menu-open #focusBox, body.menu-open #zoomInfo,
 body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu-open #hud { display: none !important; }
 #tankInfo { position: fixed; left: 50%; top: 88px; transform: translateX(-50%); background: rgba(0,0,0,.5); color: #fff; padding: 4px 12px; border-radius: 8px; font: 600 14px system-ui, sans-serif; pointer-events: none; z-index: 5; }
 </style>
@@ -314,7 +318,8 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
   <div id="crash"><h2>O DRONE CAIU</h2><div id="crashWhy"></div><p>Aperte <b>Recomeçar</b> (botão Select/Back ou tecla Backspace)</p></div>
 </div>
 <div id="flash"></div>
- <div id="tankInfo" style="display:none"></div>
+ <div id="focusBox"><span></span></div><div id="zoomInfo"></div>
+<div id="tankInfo" style="display:none"></div>
 <canvas id="vnoise" width="320" height="240"></canvas>
 <div id="osd"><pre class="tl"></pre><pre class="tr"></pre><pre class="bl"></pre><pre class="br"></pre><div class="cross">+</div><div class="warn"></div></div>
 
@@ -566,11 +571,11 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
       <b>Filmagem no parque:</b> planos com nota pelo enquadramento, suavidade e distância.
     </div>
     <div class="helpsec note" id="hFocus">
-      <b>Foco (como no DJI):</b> deixe o alvo (pessoa, cachorro, carro, barco) na mira do meio e aperte <span class="kbd">F</span> ou o botão Foco da tela. O alvo fica marcado.<br>
+      <b>Foco (como no DJI):</b> deixe o alvo (pessoa, cachorro, carro, barco) no meio da tela e aperte <span class="kbd">Q</span> ou o botão ◎ Foco da tela. O alvo fica marcado.<br>
       <b>ActiveTrack:</b> o drone segue o alvo sozinho, atrás dele; as alavancas mudam a distância e a altura.<br>
       <b>Spotlight:</b> você voa e a câmera (e o nariz) ficam no alvo.<br>
       <b>POI:</b> o drone dá voltas em torno do alvo; a alavanca de lado muda a velocidade e o sentido.<br>
-      Troque o modo com <span class="kbd">Y</span> ou o botão da tela; <span class="kbd">F</span> de novo ou Parar cancela. Se o alvo some atrás de algo, o foco cai.<br>
+      Troque o modo com <span class="kbd">E</span> ou o botão ⟳ da tela; <span class="kbd">Q</span> de novo ou Parar (Espaço) cancela. Se o alvo some atrás de algo, o foco cai.<br>
       <b>Zoom:</b> roda do mouse ou <span class="kbd">Z</span>/<span class="kbd">X</span>, ou os botões +/− da tela. Cada drone tem o seu (Mini até 4x digital, Air 3x, Mavic 3 tele 7x e 28x híbrido, Matrice 56x). Zoom digital alto perde qualidade.
     </div>
     <div class="helpsec note" id="hSet"></div>
@@ -589,6 +594,10 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
   <div class="tbtns side">
     <button data-act="gimbalUp">▲<small>Câmera</small></button>
     <button data-act="gimbalDown">▼<small>Câmera</small></button>
+    <button data-act="zoomIn">+<small>Zoom</small></button>
+    <button data-act="zoomOut">−<small>Zoom</small></button>
+    <button data-act="focus">◎<small>Foco</small></button>
+    <button data-act="focusMode">⟳<small>Modo</small></button>
   </div>
   <div class="stick" id="stickL"><span class="lbl" id="lblL"></span><div class="knob"></div></div>
   <div class="stick" id="stickR"><span class="lbl" id="lblR"></span><div class="knob"></div></div>
@@ -622,6 +631,7 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
 <script src="js/filming.js"></script>
 <script src="js/fpv.js"></script>
 <script src="js/craft.js"></script>
+<script src="js/focus.js"></script>
 <script src="js/missions.js"></script>
 <script src="js/exercises.js"></script>
 <script src="js/hud.js"></script>

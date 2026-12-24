@@ -115,7 +115,7 @@
   }
 
   /* ---- inspeção: avalia a foto ---- */
-  function project(d, gimbal, aspect, T) {
+  function project(d, gimbal, aspect, T, zoom) {
     const h = d.heading, p = gimbal;
     const cx = d.pos.x + Math.sin(h) * 0.2, cy = d.pos.y + 0.28, cz = d.pos.z - Math.cos(h) * 0.2;
     const fx = Math.sin(h) * Math.cos(p), fy = Math.sin(p), fz = -Math.cos(h) * Math.cos(p);
@@ -123,20 +123,20 @@
     const ux = -fy * rz, uy = rz * fx - rx * fz, uz = fy * rx;
     const qx = T.x - cx, qy = T.y - cy, qz = T.z - cz;
     const z = qx * fx + qy * fy + qz * fz, x = qx * rx + qz * rz, y = qx * ux + qy * uy + qz * uz;
-    const t = Math.tan(FOV / 2);
+    const t = Math.tan(FOV / 2) / (zoom || 1);
     return { z, nx: z > 0.1 ? x / (z * t * aspect) : 9, ny: z > 0.1 ? y / (z * t) : 9, dist: Math.hypot(qx, qy, qz) };
   }
   function photo(ctx) {
     if (type !== 'inspect' || done) return null;
     const p = POINTS[pIdx];
     if (!p) return null;
-    const pr = project(ctx.drone, ctx.gimbal, ctx.aspect, p);
+    const zm = ctx.zoom || 1, pr = project(ctx.drone, ctx.gimbal, ctx.aspect, p, zm), eff = pr.dist / zm; // com zoom, vale a distância "aparente"
     if (pr.z <= 0.1 || Math.abs(pr.nx) > 1 || Math.abs(pr.ny) > 1) return { msg: 'O ponto não aparece na foto: aponte a câmera para a esfera laranja', warn: true };
-    if (pr.dist > 12) return { msg: 'Longe demais (' + n1(pr.dist) + ' m): chegue a menos de 12 m para ver o isolador', warn: true };
+    if (eff > 12) return { msg: 'Longe demais (' + n1(pr.dist) + ' m' + (zm > 1.05 ? ' com zoom ' + n1(zm) + 'x' : '') + '): chegue mais perto ou use mais zoom', warn: true };
     if (pr.dist < 4) return { msg: 'Perto demais (' + n1(pr.dist) + ' m): o campo elétrico e o vento perto dos fios são perigosos. Fique a 4 m ou mais', warn: true };
     const off = Math.max(Math.abs(pr.nx), Math.abs(pr.ny));
     if (off > 0.45) return { msg: 'Ponto fora do centro da foto: centralize e fotografe de novo', warn: true };
-    const q = Math.round(100 - off * 60 - Math.abs(pr.dist - 6) * 3);
+    const q = Math.round(100 - off * 60 - Math.abs(Math.max(eff, 4) - 6) * 3);
     shots.push(q); pIdx++; placeMarker();
     if (pIdx >= POINTS.length) {
       done = true;
