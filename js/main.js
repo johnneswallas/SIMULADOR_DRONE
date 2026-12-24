@@ -194,6 +194,28 @@
     const txt = settings.djiLoad === 'drop' ? drone.bombs + (drone.bombs > 1 ? ' granadas' : ' granada') + ' (' + fmtKg(drone.pay) + ')' : 'carga kamikaze de ' + fmtKg(drone.pay);
     HUD.toast(md.short + ' com ' + txt + (r > 1.9 ? ': pesado demais, quase não sobe' : r > 1.35 ? ': bem mais lento e gasta mais bateria' : '') + '. Só funciona na zona de guerra.', 4);
   }
+  // reabastecer: pousado com os motores desligados perto do ponto de decolagem (ou num bunker seguro da zona de guerra)
+  let refT = 0, refMsgT = 0;
+  function refill(dt) {
+    if (isFpv() || drone.state !== 'off' || !started) { refT = 0; return; }
+    const md = Sim.MODELS[settings.model] || {};
+    const near = Math.hypot(drone.pos.x - drone.home.x, drone.pos.z - drone.home.z) < 8 || (world.war && world.war.inSafe && world.war.inSafe(drone.pos.x, drone.pos.z));
+    if (!near) return;
+    refMsgT -= dt;
+    if (md.tank && drone.load != null && drone.load < md.tank - 0.01) { // bomba de abastecimento: ~4 L/s
+      drone.load = Math.min(md.tank, drone.load + 4 * dt);
+      if (refMsgT <= 0) { HUD.toast('Abastecendo o tanque: ' + Math.round(drone.load) + ' de ' + md.tank + ' L', 1.2); refMsgT = 1; }
+      return;
+    }
+    const maxB = settings.djiLoad === 'drop' ? BOMBS[settings.model] || 0 : 0;
+    if (maxB && drone.bombs < maxB) { // uma granada a cada 3 s
+      refT += dt;
+      if (refT >= 3) { refT = 0; drone.bombs++; drone.pay = drone.bombs * GREN_KG; HUD.toast('Recarregou: ' + drone.bombs + ' de ' + maxB + (maxB > 1 ? ' granadas' : ' granada'), 1.5); }
+      else if (refMsgT <= 0) { HUD.toast('Prendendo granada…', 1.2); refMsgT = 1; }
+      return;
+    }
+    if (settings.djiLoad === 'boom' && !(drone.pay > 0) && md.kg) { refT += dt; if (refT >= 5) { refT = 0; drone.pay = BOOM_KG; HUD.toast('Nova carga kamikaze presa', 1.5); } }
+  }
   const fmtKg = (k) => (k < 1 ? Math.round(k * 1000) + ' g' : k.toFixed(1).replace('.', ',') + ' kg');
   const bombs = [], bombGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.1, 8), bombMat = new THREE.MeshLambertMaterial({ color: 0x4d5a3a });
   function dropBomb() {
@@ -523,7 +545,7 @@
     if (inp.cscEdge) pending.csc = true;
     const tankM = (Sim.MODELS[settings.model] || {}).tank;
     if (b.photo.edge && tankM) { // drone agrícola: o botão da foto liga/desliga a pulverização
-      if (!drone.spray && !(drone.load > 0)) HUD.toast('Tanque vazio: pouse e recomece o voo para reabastecer', 2.5);
+      if (!drone.spray && !(drone.load > 0)) HUD.toast('Tanque vazio: pouse no ponto de decolagem e desligue os motores para reabastecer', 2.5);
       else { drone.spray = !drone.spray; HUD.toast(drone.spray ? 'Pulverizando (16 L/min)' : 'Pulverização desligada', 1.5); }
     } else if (b.photo.edge && !isFpv() && settings.djiLoad === 'drop') {
       if (drone.bombs > 0) dropBomb(); else HUD.toast(drone.pay === 0 && !(drone.bombs > 0) && (BOMBS[settings.model] || 0) ? 'Sem granadas: recomece o voo para recarregar' : (Sim.MODELS[settings.model].short + ' não leva granadas'), 2);
@@ -727,7 +749,7 @@
     }
     if (now - lastRender >= gap) { renderer.render(scene, camera); lastRender = now; }
     document.body.classList.toggle('vfpv', view === 'fpv');
-    if (!paused) updateBombs(dt);
+    if (!paused) { updateBombs(dt); refill(dt); }
     updatePayVisual();
     if (!isFpv() && settings.djiLoad !== 'none' && !(Sim.MODELS[settings.model] || {}).tank) {
       const inZ = War.inArea(drone.pos.x, drone.pos.z);

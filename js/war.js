@@ -17,6 +17,9 @@
   const QL = U.quality === 'leve' ? 0.55 : U.quality === 'medio' ? 0.8 : 1;
   const TD = 1.8, DUG = 2.4, CMD = 2.6;                     // profundidades: trincheira, abrigo, bunker de comando
   const CITY = { x0: 590, x1: 730, z0: -730, z1: -598 };
+  const CITY2 = { x0: 398, x1: 548, z0: -274, z1: -220 };  // segunda cidade destruída (sudoeste)
+  const SAFE = [{ x: 325, z: -610, name: 'Zona de guerra: bunker seguro (noroeste)' }, { x: 325, z: -300, name: 'Zona de guerra: bunker seguro (sudoeste)' }];
+  const inCity = (x, z, m) => [CITY, CITY2].some((c) => x > c.x0 - m && x < c.x1 + m && z > c.z0 - m && z < c.z1 + m);
   // rede de estradas de terra: os veículos rodam ao acaso por ela (pontes de madeira sobre as trincheiras)
   const NODES = { a: [610, -250], b: [712, -250], c: [712, -565], d: [610, -565], e: [610, -350], f: [610, -455], g: [712, -420], h: [540, -350], i: [540, -455] };
   const EDGES = [['a', 'b'], ['b', 'g'], ['g', 'c'], ['c', 'd'], ['d', 'f'], ['f', 'e'], ['e', 'a'], ['e', 'h'], ['h', 'i'], ['i', 'f'], ['f', 'g']];
@@ -270,6 +273,23 @@
     };
     const fireBays = bays.filter((b, k) => b.dir === 'z' && k % 3 === 1);
     fireBays.forEach((b) => { const fx = HOLE.x0 + ci(b.x) * C; sandbags(fx - 0.6, fx, b.z - 2, b.z + 2, 0.66); });
+    // bunkers seguros (sem teto): paredes de sacos de areia, entrada pelo oeste, heliponto no meio.
+    // Lá dentro ninguém atira no drone; pousar com os motores desligados recarrega a carga.
+    const padM = new Merger();
+    SAFE.forEach((s) => {
+      const x0 = s.x - 8, x1 = s.x + 8, z0 = s.z - 8, z1 = s.z + 8, H = 2.2;
+      sandbags(x1 - 0.7, x1, z0, z1, H + 0.4, 'bunker seguro');                 // frente (leste, para o inimigo): mais alta
+      sandbags(x0, x1 - 0.7, z0, z0 + 0.7, H, 'bunker seguro'); sandbags(x0, x1 - 0.7, z1 - 0.7, z1, H, 'bunker seguro');
+      sandbags(x0, x0 + 0.7, z0 + 0.7, s.z - 2.5, H, 'bunker seguro'); sandbags(x0, x0 + 0.7, s.z + 2.5, z1 - 0.7, H, 'bunker seguro'); // entrada no oeste
+      padM.add(new THREE.CircleGeometry(3, 28), mat(s.x, 0.03, s.z, 0, 1, 1, 1, -Math.PI / 2), 0x5a5a50);
+      padM.add(new THREE.RingGeometry(2.6, 2.85, 28), mat(s.x, 0.035, s.z, 0, 1, 1, 1, -Math.PI / 2), 0xe8e0c0);
+      padM.add(BOXG, mat(s.x - 0.75, 0.04, s.z, 0, 0.3, 0.01, 2.2), 0xe8e0c0); padM.add(BOXG, mat(s.x + 0.75, 0.04, s.z, 0, 0.3, 0.01, 2.2), 0xe8e0c0); padM.add(BOXG, mat(s.x, 0.04, s.z, 0, 1.5, 0.01, 0.3), 0xe8e0c0);
+      // caixas de munição e bancada de recarga encostadas na parede
+      padM.add(BOXG, mat(s.x - 4, 0.45, z0 + 1.4, 0, 2.4, 0.9, 1), 0x4a5a2a); add({ type: 'box', minX: s.x - 5.2, maxX: s.x - 2.8, minY: 0, maxY: 0.9, minZ: z0 + 0.9, maxZ: z0 + 1.9, label: 'bancada de recarga' });
+      padM.add(BOXG, mat(s.x + 4, 0.3, z1 - 1.3, 0.2, 1.2, 0.6, 0.8), 0x5a6a32); add({ type: 'box', minX: s.x + 3.3, maxX: s.x + 4.7, minY: 0, maxY: 0.6, minZ: z1 - 1.8, maxZ: z1 - 0.8, label: 'caixa de munição' });
+      mapItems.areas.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, color: 'rgba(60,170,90,.55)' });
+    });
+    scene.add(padM.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
     const mgNests = [[392, -480], [392, -600], [566, -400], [568, -330]];
     mgNests.forEach(([x, z]) => { sandbags(x - 2.4, x - 1.8, z - 2.4, z + 2.4, 1.1, 'ninho de metralhadora'); sandbags(x - 1.8, x + 1.8, z - 2.4, z - 1.8, 1.1, 'ninho de metralhadora'); sandbags(x - 1.8, x + 1.8, z + 1.8, z + 2.4, 1.1, 'ninho de metralhadora'); });
 
@@ -282,6 +302,7 @@
     }
     for (let k = 0; k < 40; k++) { // ouriços de aço
       const x = 335 + R() * 35, z = -700 + R() * 440;
+      if (SAFE.some((s) => Math.abs(z - s.z) < 14 && x < 350)) continue; // na frente dos bunkers seguros
       for (let a = 0; a < 3; a++) trap.add(BOXG, mat(x, 0.6, z, a * Math.PI / 3, 0.12, 0.12, 1.9, 0.6, 0), 0x3b3a36);
       add({ type: 'sphere', x, y: 0.6, z, r: 0.8, label: 'ouriço antitanque' });
     }
@@ -294,8 +315,11 @@
     const crater = new Merger();
     for (let k = 0; k < Math.round(110 * QL); k++) {
       const x = AREA.x0 + 10 + R() * (AREA.x1 - AREA.x0 - 20), z = AREA.z0 + 10 + R() * (AREA.z1 - AREA.z0 - 20);
-      if (D(ci(x), cj(z)) > 0) continue;
       const r = 1.5 + R() * 3.5;
+      // a cratera inteira fora de trincheira, abrigo, bunker e estrada (senão o anel cobre o buraco)
+      let bad = roadDist(x, z) < r + 3 || inCity(x, z, r + 2) || SAFE.some((s) => Math.hypot(x - s.x, z - s.z) < r + 14);
+      for (let i = ci(x - r - 2); i <= ci(x + r + 2) && !bad; i++) for (let j = cj(z - r - 2); j <= cj(z + r + 2); j++) if (D(i, j) > 0) { bad = true; break; }
+      if (bad) continue;
       crater.add(new THREE.RingGeometry(r * 0.5, r, 16), mat(x, 0.02 + k * 0.0001, z, 0, 1, 1, 1, -Math.PI / 2), 0x4a4030);
       crater.add(new THREE.CircleGeometry(r * 0.5, 14), mat(x, 0.021 + k * 0.0001, z, 0, 1, 1, 1, -Math.PI / 2), 0x3a3224);
     }
@@ -303,7 +327,7 @@
 
     /* ---------- faixas de árvores (quebradas e queimadas pela artilharia) ---------- */
     const wood = new Merger(), beltTrees = [];
-    const belts = [[400, 545, -600], [400, 545, -360], [420, 545, -255], [585, 705, -585]];
+    const belts = [[400, 545, -600], [400, 545, -360], [585, 705, -585]];
     belts.forEach(([x0, x1, z]) => {
       for (let x = x0; x <= x1; x += 2.2 + R() * 2.5) {
         const zz = z + (R() - 0.5) * 5;
@@ -404,8 +428,9 @@
     beltTrees.forEach(([x, z]) => occAdd(x, z, 2));
     rooms.forEach((r) => occAdd((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, Math.hypot(r.x1 - r.x0, r.z1 - r.z0) / 2 + 3));
     BRIDGES.forEach(([x, z]) => occAdd(x, z, 10));
+    SAFE.forEach((s) => occAdd(s.x, s.z, 14));
     const freeAt = (x, z, r) => x > AREA.x0 + 4 && x < AREA.x1 - 4 && z > AREA.z0 + 4 && z < AREA.z1 - 4 && x > 388 &&
-      !(x > CITY.x0 - 6 && x < CITY.x1 + 6 && z > CITY.z0 - 6 && z < CITY.z1 + 6) && roadDist(x, z) > 5.5 + r && !trenchNear(x, z, r + 1.5) && !occHit(x, z, r);
+      !inCity(x, z, 6) && roadDist(x, z) > 5.5 + r && !trenchNear(x, z, r + 1.5) && !occHit(x, z, r);
 
     /* ---------- entulho: terra jogada da trincheira, tábuas, sacos rasgados, tambores, caixas, pneus, concreto ---------- */
     const junk = new Merger();
@@ -467,8 +492,8 @@
     const TRUNK = new THREE.CylinderGeometry(0.6, 1, 1, 7), BLOB = new THREE.IcosahedronGeometry(1, 0), CONE = new THREE.ConeGeometry(1, 1, 8);
     const GREENS = [0x3e5a2a, 0x4a6230, 0x355024, 0x56683a, 0x2f4a26];
     // [x0, x1, z0, z1, falhas]: mata fechada nas bordas; bosques ralos entre as linhas A e B
-    const zones = [[395, 588, -736, -606, 0.12], [395, 552, -280, -216, 0.12], [568, 604, -560, -256, 0.12], [616, 706, -559, -256, 0.15], [716, 736, -735, -214, 0.12], [610, 735, -596, -571, 0.12],
-      [398, 552, -412, -296, 0.6], [398, 552, -534, -428, 0.6]];
+    const zones = [[568, 604, -560, -256, 0.12], [616, 706, -559, -256, 0.15], [716, 736, -735, -214, 0.12], [610, 735, -596, -571, 0.12],
+      [395, 588, -736, -606, 0.12], [398, 552, -412, -296, 0.6], [398, 552, -534, -428, 0.6]];
     let nTrees = 0;
     zones.forEach(([x0, x1, z0, z1, gap]) => {
       const step = 5.2 / Math.sqrt(QL);
@@ -526,7 +551,15 @@
     });
 
     /* ---------- mini cidade destruída ---------- */
-    const city = buildRuins(scene, add, mapItems, R, roomSoldiers);
+    const city = buildRuins(scene, add, mapItems, R, roomSoldiers, {
+      streets: [[CITY.x0, CITY.x1, -704, -696], [CITY.x0, CITY.x1, -644, -636], [656, 664, CITY.z0, CITY.z1]],
+      lotsX: [[594, 620], [626, 652], [668, 694], [700, 726]], lotsZ: [[-726, -708], [-690, -648], [-632, -602]],
+      cars: [[600, -700, 0.1], [618, -699, Math.PI + 0.2], [640, -641, 1.3], [662, -680, 1.57], [705, -638, 3.0], [722, -700, -0.4], [660, -660, 0.2], [690, -642, 0.15], [629, -700, 2.8]] });
+    const city2 = buildRuins(scene, add, mapItems, R, roomSoldiers, {
+      streets: [[CITY2.x0, CITY2.x1, -248, -241], [438, 445, CITY2.z0, CITY2.z1], [498, 505, CITY2.z0, CITY2.z1]],
+      lotsX: [[401, 418], [421, 435], [448, 471], [474, 495], [508, 526], [529, 546]], lotsZ: [[-272, -251], [-238, -222]],
+      cars: [[410, -244, 0.15], [455, -245, Math.PI - 0.1], [441, -260, 1.5], [480, -243, 0.4], [502, -230, 1.7], [530, -245, 2.9], [425, -246, Math.PI + 0.3]] });
+    city.blocks.push(...city2.blocks);
 
     scene.add(sm.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
     scene.add(bagM.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
@@ -543,7 +576,7 @@
     pillboxes.forEach(([px, pz]) => SK({ x: px + 3.4, z: pz + (R() - 0.5) * 3, pose: 'stand', h: Math.PI / 2 }));
     aas.forEach((a) => { SK({ x: a.x + 0.9, z: a.z + 0.4, y: 0.45, pose: 'sit', h: a.yaw, crew: a }); SK({ x: a.x - 0.9, z: a.z + 0.4, y: 0.45, pose: 'sit', h: a.yaw, crew: a }); });
     tankAt.slice(0, 5).forEach(([x, z]) => SK({ x: x + 5, z: z + 1.5, pose: 'stand', h: Math.PI / 2 + R() }));
-    for (let k = 0; k < Math.round(10 * QL); k++) { const x = 420 + R() * 120, z = -680 + R() * 400; if (D(ci(x), cj(z)) > 0) continue; SK({ x, z, pose: 'stand', h: R() * 6, patrol: { ax: -8 * R(), az: -8, bx: 8 * R(), bz: 8 } }); }
+    for (let k = 0; k < Math.round(10 * QL); k++) { const x = 420 + R() * 120, z = -680 + R() * 400; if (D(ci(x), cj(z)) > 0 || roofed[ci(x) + cj(z) * NX]) continue; SK({ x, z, pose: 'stand', h: R() * 6, patrol: { ax: -8 * R(), az: -8, bx: 8 * R(), bz: 8 } }); }
     soldiers.forEach((s) => { s.hx = s.x; s.hz = s.z; s.home = { x: s.x, z: s.z }; });
     const army = buildSoldierMeshes(scene, soldiers.length, R);
     // caixotes de apoio dos atiradores da trincheira
@@ -559,8 +592,17 @@
     const spots = [
       { id: 'guerra', name: 'Zona de guerra (fora da cerca, oeste)', x: 292, z: -520, heading: Math.PI / 2 },
       { id: 'guerra2', name: 'Zona de guerra (fora da cerca, sul)', x: 600, z: -190, heading: 0 },
+      ...SAFE.map((s, k) => ({ id: 'guerraSeg' + (k + 1), name: s.name, x: s.x - 2, z: s.z, heading: Math.PI / 2 })),
     ];
-    const combat = makeCombat(scene, { soldiers, aas, vehicles, army });
+    // onde um soldado pode pisar: no mesmo nível (chão ou fundo da trincheira) e sem nada no caminho
+    const walkable = (x, z, y) => {
+      const i = ci(x), j = cj(z), d = D(i, j), k = i + j * NX, roof = i >= 0 && j >= 0 && i < NX && j < NZ && roofed[k];
+      if (y > -0.2) { if (d > 0 || roof) return false; }          // na superfície: não anda sobre buraco nem telhado do bunker
+      else if (Math.abs(d + y) > 0.3) return false;               // no fundo: só onde a profundidade é a mesma
+      return !U.blocked(x, z, y + 1.0, 0.3);
+    };
+    const combat = makeCombat(scene, { soldiers, aas, vehicles, army, walkable });
+    const inSafe = (x, z, y) => SAFE.some((s) => Math.abs(x - s.x) < 9 && Math.abs(z - s.z) < 9 && (y == null || y < 6));
     // bloqueadores de sinal (REB): no bunker de comando, num mastro e nos tanques com grade. Só com hostilidade.
     const jammers = [{ x: HOLE.x0 + (cbI + 10) * C, z: CB.z, r: 250, rc: 130 }, { x: 600, z: -470, r: 230, rc: 110 }];
     vehicles.filter((v) => v.cage).forEach((v) => jammers.push({ v, r: 160, rc: 70 }));
@@ -689,7 +731,7 @@
       return near;
     }
     const touching = (a, b) => obb(a.x, a.z, a.h, a.hw - 0.3, a.hl - 0.3, b); // para os testes
-    return { jam, jammers, traffic, nTrees, touching, dynamic, update, extraDynamic, spots, area: AREA, hole: HOLE, combat, vehicles, soldiers, aas, rooms, city, nPit, nWall, impact: (p, v, k) => combat.impact(p, v, k) };
+    return { safe: SAFE, inSafe, jam, jammers, traffic, nTrees, touching, dynamic, update, extraDynamic, spots, area: AREA, hole: HOLE, combat, vehicles, soldiers, aas, rooms, city, nPit, nWall, impact: (p, v, k) => combat.impact(p, v, k) };
   }
 
   /* ================= cerca ================= */
@@ -813,15 +855,15 @@
   }
 
   /* ================= mini cidade destruída ================= */
-  function buildRuins(scene, add, mapItems, R, roomSoldiers) {
+  function buildRuins(scene, add, mapItems, R, roomSoldiers, L) {
     const m = new Merger(), floor = new Merger();
     const PLASTER = [0xb8ad98, 0xa59c8a, 0x9a9282, 0xc2b8a4], BURN = 0x3a3632;
     // ruas (asfalto) e calçadas
-    const streets = [[CITY.x0, CITY.x1, -704, -696], [CITY.x0, CITY.x1, -644, -636], [656, 664, CITY.z0, CITY.z1]];
+    const streets = L.streets;
     streets.forEach(([x0, x1, z0, z1]) => floor.quad([x0, 0.03, z1], [x1, 0.03, z1], [x1, 0.03, z0], [x0, 0.03, z0], null, 0x45443f));
     scene.add(floor.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
     const blocks = [];
-    const lotsX = [[594, 620], [626, 652], [668, 694], [700, 726]], lotsZ = [[-726, -708], [-690, -648], [-632, -602]];
+    const lotsX = L.lotsX, lotsZ = L.lotsZ;
     lotsX.forEach(([x0, x1]) => lotsZ.forEach(([z0, z1]) => {
       // 1 ou 2 prédios por quadra
       const n = z1 - z0 > 30 ? 2 : 1;
@@ -871,7 +913,7 @@
     });
     // carros civis destruídos nas ruas (queimados, sem rodas, tortos)
     const cars = new Merger();
-    const carSpots = [[600, -700, 0.1], [618, -699, Math.PI + 0.2], [640, -641, 1.3], [662, -680, 1.57], [705, -638, 3.0], [722, -700, -0.4], [660, -660, 0.2], [690, -642, 0.15], [629, -700, 2.8]];
+    const carSpots = L.cars;
     carSpots.forEach(([x, z, h], k) => {
       const bus = k === 2, L = bus ? 11 : 4.3, W = bus ? 2.5 : 1.8, Hc = bus ? 2.8 : 1.4, col = [0x3a2e26, 0x4a3a2c, 0x2b2622, 0x5a4636][k % 4];
       cars.add(BOXG, mat(x, Hc * 0.35 + 0.15, z, h, W, Hc * 0.55, L, (R() - 0.5) * 0.08, (R() - 0.5) * 0.12), col);
@@ -934,7 +976,7 @@
 
   /* ================= combate: detecção, mira, balas, antiaérea, ataques de FPV ================= */
   function makeCombat(scene, W) {
-    const { soldiers, aas, vehicles, army } = W;
+    const { soldiers, aas, vehicles, army, walkable } = W;
     const MAXB = 400;
     const bullets = [];
     // traçantes
@@ -1015,7 +1057,7 @@
         est.vx += (dr.vel.x - est.vx) * k; est.vy += (dr.vel.y - est.vy) * k; est.vz += (dr.vel.z - est.vz) * k;
         est.x = dr.pos.x; est.y = dr.pos.y; est.z = dr.pos.z;
       } else est.ok = false;
-      const engage = hostile && nowIn && dr;
+      const engage = hostile && nowIn && dr && !SAFE.some((s) => Math.abs(dr.pos.x - s.x) < 9 && Math.abs(dr.pos.z - s.z) < 9 && dr.pos.y < 6);
       const night = TOD.mode === 'night' ? 0.3 : TOD.mode === 'dusk' ? 0.65 : 1;
       let budget = 6; // checagens de visada por quadro (rodízio entre os atiradores)
       const T = dr ? { x: dr.pos.x, y: dr.pos.y + 0.1, z: dr.pos.z } : null;
@@ -1070,7 +1112,7 @@
           const nx = s.home.x + s.patrol.ax + (s.patrol.bx - s.patrol.ax) * u, nz = s.home.z + s.patrol.az + (s.patrol.bz - s.patrol.az) * u;
           const mv = Math.hypot(nx - s.x, nz - s.z);
           if (mv > 1e-4) { s.h = Math.atan2(nx - s.x, -(nz - s.z)); s.walk = (s.walkP = (s.walkP || 0) + mv * 5); }
-          if (D0(nx, nz, s.y)) { s.x = nx; s.z = nz; }
+          if (walkable(nx, nz, s.y)) { s.x = nx; s.z = nz; } else { s.pt = Math.PI - s.pt; s.walk = 0; } // bloqueado: dá meia-volta
           s.aimP *= 0.9;
         } else s.aimP *= 0.9;
         army.draw(i, s);
@@ -1150,7 +1192,6 @@
       flashes.forEach((f) => { if (f.t > 0) { f.t -= dt; if (f.t <= 0) f.s.visible = false; } });
       void time;
     }
-    function D0() { return true; }
     function closest(ax, ay, az, bx, by, bz, px, py, pz) {
       const ux = bx - ax, uy = by - ay, uz = bz - az, L2 = ux * ux + uy * uy + uz * uz || 1;
       const t = Math.max(0, Math.min(1, ((px - ax) * ux + (py - ay) * uy + (pz - az) * uz) / L2));

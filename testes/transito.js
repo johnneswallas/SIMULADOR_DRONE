@@ -5,7 +5,7 @@ const puppeteer = require('puppeteer-core');
   const b = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new', args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
   const p = await b.newPage();
   p.on('pageerror', e => console.log('PAGEERROR: ' + e.message));
-  await p.goto(require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href);
+  await p.goto(require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href, { timeout: 120000 });
   await new Promise(r => setTimeout(r, 5000));
   const r = await p.evaluate((mins) => {
     const w = __sim.world, war = w.war, env = __sim.env, d = __sim.drone; d.pos.y = 300;
