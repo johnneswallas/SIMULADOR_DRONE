@@ -662,7 +662,10 @@
     pigeons.forEach((p) => dynamic.push(p.obs));
 
     /* ---- pássaros voando em círculos sobre as árvores ---- */
-    const NB = Math.round(8 * QL + 2);
+    // bandos pelo mapa todo (menos na zona de guerra): [x, z, altura mínima] — mais alto onde tem prédio/chaminé
+    const FLOCKS = [[0, 0, 32], [-240, -245, 32], [-112, 62, 34], [-8, 338, 38], [40, 420, 38], [-64, 492, 32], [100, -335, 60], [400, -35, 72], [200, 200, 30], [-300, 150, 30], [150, -550, 30], [600, 150, 30], [-200, 650, 30], [-950, -300, 30], [900, -900, 30]];
+    const NPARK = Math.round(8 * QL + 2), PER = QL < 0.7 ? 2 : 3;
+    const NB = NPARK + FLOCKS.length * PER;
     const birdParts = instParts([
       { geo: SPH, x: 0, y: 0, z: 0, sx: 0.12, sy: 0.1, sz: 0.3, tint: true },
       { geo: wingG, x: 0.06, y: 0.02, z: 0, sx: 0.65, sz: 0.55, tint: true, wing: 1 },
@@ -670,8 +673,9 @@
     ], NB, [0xf4f4f4, 0x2a2a2a, 0xdedede]);
     const birds = [];
     for (let i = 0; i < NB; i++) {
-      const t = P.trees[Math.floor(R() * P.trees.length)] || { x: LAKE.x, z: LAKE.z };
-      birds.push({ cx: t.x + (R() - 0.5) * 60, cz: t.z + (R() - 0.5) * 60, R: 25 + R() * 50, y0: 30 + R() * 22, a: R() * 6.28, w: (R() < 0.5 ? -1 : 1) * (0.15 + R() * 0.12), flap: R() * 6, x: 0, y: 0, z: 0, h: 0, dodge: 0,
+      const f = i >= NPARK ? FLOCKS[Math.floor((i - NPARK) / PER)] : null;
+      const t = f ? { x: f[0], z: f[1] } : P.trees[Math.floor(R() * P.trees.length)] || { x: LAKE.x, z: LAKE.z };
+      birds.push({ cx: t.x + (R() - 0.5) * 60, cz: t.z + (R() - 0.5) * 60, R: 25 + R() * 50, y0: (f ? f[2] : 30) + R() * 22, a: R() * 6.28, w: (R() < 0.5 ? -1 : 1) * (0.15 + R() * 0.12), flap: R() * 6, x: 0, y: 0, z: 0, h: 0, dodge: 0,
         obs: { type: 'sphere', x: 0, y: 0, z: 0, r: 0.3, label: 'pássaro' } });
     }
     birds.forEach((b) => dynamic.push(b.obs));
