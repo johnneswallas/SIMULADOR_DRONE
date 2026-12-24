@@ -626,7 +626,10 @@
     const wingL = wingG.clone(); wingL.scale(-1, 1, 1);
 
     /* ---- cachorros: acompanham o dono; drone baixo perto = correm atrás latindo ---- */
-    const ND = U.quality === 'leve' ? 4 : 6;
+    // praças das cidades: chafariz e praça arborizada do centro, coreto da cidadezinha (anel livre em volta do meio)
+    const SITES = [{ x: 130, z: -130, ri: 5.6, r: 9.5 }, { x: 160, z: -190, ri: 5, r: 8.5 }, { x: 400, z: -34.5, ri: 5.6, r: 11 }];
+    const inSite = (st) => { const a = Math.random() * 6.28, rr = st.ri + Math.random() * (st.r - st.ri); return [st.x + Math.cos(a) * rr, st.z + Math.sin(a) * rr]; };
+    const NPD = U.quality === 'leve' ? 4 : 6, ND = NPD + 5;
     const dogCols = [0xc89b5c, 0x3a2a1e, 0xf1e6d0, 0x8a5a2b, 0x222222, 0xd9b07a];
     const dogParts = instParts([
       { geo: SPH, x: 0, y: 0.5, z: 0, sx: 0.17, sy: 0.17, sz: 0.36, tint: true },
@@ -640,8 +643,10 @@
     ], ND, dogCols);
     const dogs = [];
     for (let i = 0; i < ND; i++) {
-      const l = P.LAWNS[i % P.LAWNS.length];
-      dogs.push({ x: l.x + (R() - 0.5) * 20, z: l.z + (R() - 0.5) * 20, h: R() * 6, v: 0, phase: R() * 6, owner: null, side: R() < 0.5 ? -1 : 1, barkT: 0, free: i >= 3, tx: 0, tz: 0, wait: 0, k: 0.8 + R() * 0.5, big: R() < 0.4,
+      const site = i >= NPD ? SITES[(i - NPD) % SITES.length] : null;
+      const l = site ? { x: site.x, z: site.z } : P.LAWNS[i % P.LAWNS.length];
+      const [sx, sz] = site ? inSite(site) : [l.x + (R() - 0.5) * 20, l.z + (R() - 0.5) * 20];
+      dogs.push({ site, x: sx, z: sz, h: R() * 6, sayT: 5 + R() * 20, v: 0, phase: R() * 6, owner: null, side: R() < 0.5 ? -1 : 1, barkT: 0, free: i >= 3, tx: 0, tz: 0, wait: 0, k: 0.8 + R() * 0.5, big: R() < 0.4,
         obs: { type: 'sphere', x: 0, y: 0.5, z: 0, r: 0.35, label: 'cachorro' } });
     }
     dogs.forEach((d) => dynamic.push(d.obs));
@@ -651,17 +656,17 @@
     }
 
     /* ---- pombos no chão (voam quando o drone chega) ---- */
-    const NPG = Math.round(24 * QL + 6);
+    const NPP = Math.round(24 * QL + 6), NPS = Math.round(8 * QL + 2), NPG = NPP + NPS * SITES.length;
     const pigParts = instParts([
       { geo: SPH, x: 0, y: 0.16, z: 0, sx: 0.09, sy: 0.08, sz: 0.15, tint: true },
       { geo: SPH, x: 0, y: 0.26, z: -0.12, sx: 0.05, sy: 0.05, sz: 0.05, mat: M(0x5d6b7a) },
       { geo: wingG, x: 0.04, y: 0.2, z: 0, sx: 0.3, sz: 0.5, tint: true, wing: 1 },
       { geo: wingL, x: -0.04, y: 0.2, z: 0, sx: 0.3, sz: 0.5, tint: true, wing: -1 },
     ], NPG, [0x8a94a0, 0x9aa4ae, 0x6e7884, 0xb0b6bc]);
-    const roosts = [{ x: P.plaza.x, z: P.plaza.z + 9, r: 6 }, { x: P.kiosk.x, z: P.kiosk.z + 6, r: 5 }, { x: P.LAWNS[1].x, z: P.LAWNS[1].z, r: 8 }];
+    const roosts = [{ x: P.plaza.x, z: P.plaza.z + 9, r: 6 }, { x: P.kiosk.x, z: P.kiosk.z + 6, r: 5 }, { x: P.LAWNS[1].x, z: P.LAWNS[1].z, r: 8 }, ...SITES.map((st) => ({ x: st.x, z: st.z, r: st.r, ri: st.ri }))];
     const pigeons = [];
     for (let i = 0; i < NPG; i++) {
-      const r0 = roosts[i % roosts.length], a = R() * 6.28, rr = R() * r0.r;
+      const r0 = i < NPP ? roosts[i % 3] : roosts[3 + Math.floor((i - NPP) / NPS)], a = R() * 6.28, rr = (r0.ri || 0) + R() * (r0.r - (r0.ri || 0));
       pigeons.push({ x: r0.x + Math.cos(a) * rr, y: 0, z: r0.z + Math.sin(a) * rr, h: R() * 6, st: 'ground', t: R() * 3, vx: 0, vy: 0, vz: 0, flap: R() * 6, roost: r0, peck: 0,
         obs: { type: 'sphere', x: 0, y: -50, z: 0, r: 0.22, label: 'pombo' } });
     }
@@ -704,7 +709,10 @@
       // ---- cachorros
       dogs.forEach((d, i) => {
         let tx = d.x, tz = d.z, sp = 0;
-        const chase = dr && agl < 9 && Math.hypot(dr.pos.x - d.x, dr.pos.z - d.z) < 28;
+        // corre atrás do drone baixo (o da praça não se afasta mais de 45 m dela)
+        const chase = dr && agl < 9 && Math.hypot(dr.pos.x - d.x, dr.pos.z - d.z) < 28 && (!d.site || Math.hypot(dr.pos.x - d.site.x, dr.pos.z - d.site.z) < 45);
+        d.sayT -= dt;
+        if (!chase && d.sayT <= 0) { Sfx.bark(d.x, 0.6, d.z, d.big); d.sayT = 8 + Math.random() * 25; } // late sozinho de vez em quando
         if (chase) {
           tx = dr.pos.x; tz = dr.pos.z; sp = Math.hypot(tx - d.x, tz - d.z) > 1.5 ? 6.5 : 0;
           d.barkT -= dt;
@@ -715,7 +723,7 @@
           const dd = Math.hypot(tx - d.x, tz - d.z); sp = dd > 0.4 ? Math.min(4.5, dd * 1.8) : 0;
         } else {
           d.wait -= dt;
-          if (d.wait <= 0 && Math.hypot(d.tx - d.x, d.tz - d.z) < 0.6) { const l = P.LAWNS[i % P.LAWNS.length]; d.tx = l.x + (Math.random() - 0.5) * l.r * 1.5; d.tz = l.z + (Math.random() - 0.5) * l.r * 1.5; d.wait = 2 + Math.random() * 6; if (Math.random() < 0.15) Sfx.bark(d.x, 0.6, d.z, d.big); }
+          if (d.wait <= 0 && Math.hypot(d.tx - d.x, d.tz - d.z) < 0.6) { if (d.site) { const q = inSite(d.site); d.tx = q[0]; d.tz = q[1]; } else { const l = P.LAWNS[i % P.LAWNS.length]; d.tx = l.x + (Math.random() - 0.5) * l.r * 1.5; d.tz = l.z + (Math.random() - 0.5) * l.r * 1.5; } d.wait = 2 + Math.random() * 6; if (Math.random() < 0.15) Sfx.bark(d.x, 0.6, d.z, d.big); }
           tx = d.tx; tz = d.tz; sp = d.wait > 0 ? 0 : Math.random() < 0.002 ? 0 : 2.8;
           if (d.wait > 0) sp = 0;
           if (Math.hypot(d.tx - d.x, d.tz - d.z) > 0.6 && d.wait <= 0) sp = 2.8;
@@ -745,7 +753,7 @@
             p.vx = Math.cos(a) * 6; p.vz = Math.sin(a) * 6; p.vy = 4 + Math.random() * 2;
             if (i % 4 === 0) Sfx.chirp(p.x, 1, p.z, 1);
           } else if (p.t <= 0) { p.h += (Math.random() - 0.5) * 2; p.t = 0.5 + Math.random() * 2; p.peck = Math.random() < 0.6 ? 1 : 0; }
-          else if (!p.peck) { const nx = p.x + Math.sin(p.h) * 0.25 * dt, nz = p.z - Math.cos(p.h) * 0.25 * dt; if (Math.hypot(nx - p.roost.x, nz - p.roost.z) < p.roost.r) { p.x = nx; p.z = nz; } else p.h += Math.PI; }
+          else if (!p.peck) { const nx = p.x + Math.sin(p.h) * 0.25 * dt, nz = p.z - Math.cos(p.h) * 0.25 * dt, dd = Math.hypot(nx - p.roost.x, nz - p.roost.z); if (dd < p.roost.r && dd > (p.roost.ri || 0)) { p.x = nx; p.z = nz; } else p.h += Math.PI; }
           p.y = 0;
           p.obs.y = -50;
         } else if (p.st === 'fly') {
@@ -754,8 +762,9 @@
           p.x += p.vx * dt; p.y = Math.max(0, p.y + p.vy * dt); p.z += p.vz * dt;
           p.h = headingOf(p.vx, p.vz); p.flap += dt * 22;
           if (p.t <= 0 && !near) { // pousa em outro poleiro
-            const r0 = roosts[Math.floor(Math.random() * roosts.length)];
-            p.roost = r0; const a = Math.random() * 6.28, rr = Math.random() * r0.r;
+            const near2 = roosts.filter((q) => Math.hypot(q.x - p.x, q.z - p.z) < 300); // pousa num poleiro da mesma região
+            const r0 = near2.length ? near2[Math.floor(Math.random() * near2.length)] : p.roost;
+            p.roost = r0; const a = Math.random() * 6.28, rr = (r0.ri || 0) + Math.random() * (r0.r - (r0.ri || 0));
             p.st = 'land'; p.lx = r0.x + Math.cos(a) * rr; p.lz = r0.z + Math.sin(a) * rr;
           }
           p.obs.x = p.x; p.obs.y = p.y + 0.15; p.obs.z = p.z;
@@ -808,6 +817,9 @@
           let best = null;
           for (let k = 0; k < 6; k++) { const t = P.trees[Math.floor(Math.random() * P.trees.length)]; const d = Math.hypot(t.x - L.x, t.z - L.z); if (!best || d < best.d) best = { t, d }; }
           if (best && best.d < 90) Sfx.chirp(best.t.x, best.t.y, best.t.z, Math.random() < 0.5 ? 0 : 1);
+        } else if (L) { // passarinhos nas árvores das praças
+          const st = SITES.find((q) => Math.hypot(q.x - L.x, q.z - L.z) < 70);
+          if (st) Sfx.chirp(st.x + (Math.random() - 0.5) * 18, 6, st.z + (Math.random() - 0.5) * 18, Math.random() < 0.5 ? 0 : 1);
         }
       }
     }

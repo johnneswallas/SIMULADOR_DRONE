@@ -220,21 +220,21 @@
       burst(dst, t, 0.05, 3000, 1, 0.5, 0.04);
     }, 2);
   }
-  // latido: ruído com formantes, dois ou três "au"
+  // latido: "au" = tom rouco que sobe e cai (duas formantes de boca) + sopro; cachorro late alto (~100 dB a 1 m)
   function bark(x, y, z, big) {
     oneShot(x, y, z, (dst, t) => {
       const n = 1 + Math.floor(Math.random() * 3);
       for (let i = 0; i < n; i++) {
-        const tt = t + i * (0.22 + Math.random() * 0.1);
+        const tt = t + i * (0.24 + Math.random() * 0.12), f0 = (big ? 230 : 380) * (0.92 + Math.random() * 0.16), dur = big ? 0.2 : 0.15;
         const o = ac.createOscillator(); o.type = 'sawtooth';
-        const f0 = big ? 260 : 420;
-        o.frequency.setValueAtTime(f0 * 0.8, tt); o.frequency.linearRampToValueAtTime(f0 * 1.25, tt + 0.03); o.frequency.exponentialRampToValueAtTime(f0 * 0.6, tt + 0.14);
-        const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = big ? 900 : 1300; bp.Q.value = 2;
-        const g = ac.createGain(); g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.5, tt + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.16);
-        o.connect(bp); bp.connect(g); g.connect(dst); o.start(tt); o.stop(tt + 0.2);
-        burst(dst, tt, 0.12, 1800, 1, 0.12, 0.1);
+        o.frequency.setValueAtTime(f0 * 0.75, tt); o.frequency.linearRampToValueAtTime(f0 * 1.3, tt + 0.035); o.frequency.exponentialRampToValueAtTime(f0 * 0.55, tt + dur);
+        const g = ac.createGain(); g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.9, tt + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, tt + dur + 0.03);
+        o.connect(g);
+        for (const [f, q, a] of [[big ? 650 : 900, 3, 1], [big ? 1500 : 2100, 4, 0.6]]) { const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q; const ga = ac.createGain(); ga.gain.value = a; g.connect(bp); bp.connect(ga); ga.connect(dst); }
+        o.start(tt); o.stop(tt + dur + 0.05);
+        burst(dst, tt, dur, big ? 1100 : 1600, 1.2, 0.35, dur * 0.8);
       }
-    }, 0.6);
+    }, 3);
   }
   // canto de pássaro: assobios curtos com subida e descida
   function chirp(x, y, z, kind) {

@@ -98,7 +98,7 @@
   #nopad { position: absolute; right: 12px; top: 44px; background: rgba(10,14,18,.55); border-radius: 6px; padding: 4px 10px; color: var(--warn); display: none; }
 
   /* ---------- Menu ---------- */
-  #menu { position: fixed; inset: 0; background: rgba(5, 8, 10, .72); display: flex; align-items: center; justify-content: center; overflow: auto; padding: 16px; }
+  #menu { position: fixed; inset: 0; z-index: 20; background: rgba(5, 8, 10, .72); display: flex; align-items: center; justify-content: center; overflow: auto; padding: 16px; }
   #menu.hidden { display: none; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px 26px; width: min(760px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
   .card h1 { margin: 0 0 4px; font-size: 24px; }
@@ -256,6 +256,7 @@ body.craft-fpv.vfpv #vnoise, body.camlost #vnoise { display: block; }
 body.craft-fpv #hud .top, body.craft-fpv #hud .dside, body.craft-fpv #navd, body.craft-fpv #camInfo, body.craft-fpv #gimbal, body.craft-fpv #hBattBar { display: none !important; }
 body.craft-fpv.vfpv #view { filter: saturate(.8) contrast(1.08) brightness(1.03); }
 .fpvset { display: none; } body.craft-fpv .fpvset, body.model-fpv .fpvset { display: block; }
+body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu-open #hud { display: none !important; }
 #tankInfo { position: fixed; left: 50%; top: 88px; transform: translateX(-50%); background: rgba(0,0,0,.5); color: #fff; padding: 4px 12px; border-radius: 8px; font: 600 14px system-ui, sans-serif; pointer-events: none; z-index: 5; }
 </style>
 </head>

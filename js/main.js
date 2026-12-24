@@ -866,14 +866,14 @@
   function openMenu() {
     paused = true;
     Profiles.flush();
-    menu.classList.remove('hidden');
+    menu.classList.remove('hidden'); document.body.classList.add('menu-open');
     $('bResume').style.display = started ? 'block' : 'none';
     showPanel('pMain');
   }
   function closeMenu() {
     Input.cancelCapture(); wizard = null;
     paused = false;
-    menu.classList.add('hidden');
+    menu.classList.add('hidden'); document.body.classList.remove('menu-open');
     last = performance.now(); acc = 0;
   }
   document.querySelectorAll('[data-panel]').forEach((b) => b.addEventListener('click', () => showPanel(b.dataset.panel)));
