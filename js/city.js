@@ -119,7 +119,7 @@
       m.roof.add(new THREE.CylinderGeometry(0.32, 0.36, 1.8, 14), mat(cx, wallH + roofH * 0.75, cz), 0x8d6e63);
       chimney = { x: cx, z: cz, y0: wallH + roofH * 0.75 - 0.9, y1: wallH + roofH * 0.75 + 0.9 };
     }
-    const geo = { wallH, roofH, x0, x1, z0, z1, wallColor: wc, rx0, rx1, ez0, ez1, ey, chimney };
+    const geo = { wallH, roofH, x0, x1, z0, z1, wallColor: wc, roofColor: rc, rx0, rx1, ez0, ez1, ey, chimney };
     if (o.noWindows) return geo;
     // janelas e porta
     const winQ = (pts) => (R() < 0.35 ? m.winLit : m.win).quad(pts[0], pts[1], pts[2], pts[3], null, 0xffffff);
@@ -147,6 +147,15 @@
     if (front > 0) m.door.quad([dx - 0.5, 0, zz], [dx + 0.5, 0, zz], [dx + 0.5, 2.1, zz], [dx - 0.5, 2.1, zz], null, 0x6d4c33);
     else m.door.quad([dx + 0.5, 0, zz], [dx - 0.5, 0, zz], [dx - 0.5, 2.1, zz], [dx + 0.5, 2.1, zz], null, 0x6d4c33);
     return geo;
+  }
+  // casa aberta no lugar de uma casa sorteada (g = o que house() devolveu); floors pode mudar para 2
+  function openHouse(hm, add, g, floors, front, where, mapItems) {
+    const dH = floors * 2.9 - g.wallH;
+    const g2 = Object.assign({}, g, { wallH: g.wallH + dH, ey: g.ey + dH, chimney: g.chimney && Object.assign({}, g.chimney, { y0: g.chimney.y0 + dH, y1: g.chimney.y1 + dH }) });
+    const gates = Hollow.openHouse(hm.walls, add, g2, { floors, front, doorColor: 0xffb000 });
+    if (g2.chimney) hm.roof.add(new THREE.CylinderGeometry(0.32, 0.36, 1.8, 14), mat(g2.chimney.x, (g2.chimney.y0 + g2.chimney.y1) / 2, g2.chimney.z), 0x8d6e63);
+    (mapItems.open = mapItems.open || []).push({ minX: g.x0, maxX: g.x1, minZ: g.z0, maxZ: g.z1 });
+    Hollow.register(where + (floors > 1 ? ' (2 andares)' : ''), gates);
   }
   function houseObstacles(add, h, label) {
     add({ type: 'box', minX: h.x0, maxX: h.x1, minY: 0, maxY: h.wallH, minZ: h.z0, maxZ: h.z1, label });
@@ -255,12 +264,17 @@
     const bW = new Merger(), bRoof = new Merger();
     const TINTS = [0xf2ead8, 0xdfe3e6, 0xc9d3dc, 0xe9c9b4, 0xf5f0e6, 0xd8cfc0, 0xbfc8cf, 0xe6dccb];
     const ROUND = { '1,3': 1, '3,1': 1, '4,5': 1, '0,4': 1 };
+    // prédios vazados (o drone entra): tipo de vão de cada um
+    const HOL = { '1,0': ['tunelX', 'túnel'], '2,0': ['tunelZ', 'túnel'], '3,2': ['andar', 'andar aberto'], '2,4': ['L', 'corredor em L'], '4,1': ['atrio', 'átrio'], '0,5': ['S', 'chaminé'] };
+    const bIn = new Merger();
     for (let i = 0; i < 5; i++) {
       for (let j = 0; j < 6; j++) {
         const cx = 70 + 30 * i, cz = -70 - 30 * j, s = 9;
         if ((i === 2 && j === 2) || (i === 3 && j === 4)) continue; // praças
         let h = 8 + Math.floor(R() * 38);
         if (i === 0 && j === 1) h = 15; // prédio do heliponto
+        const hol = HOL[i + ',' + j];
+        if (hol) h = Math.max(h, 18);
         const tint = TINTS[Math.floor(R() * TINTS.length)];
         const ou = Math.floor(R() * 8) / 8, ov = Math.floor(R() * 8) / 8;
         if (ROUND[i + ',' + j]) {
@@ -274,6 +288,13 @@
           bRoof.add(new THREE.CylinderGeometry(r + 0.2, r + 0.2, 0.8, segs, 1, true), mat(cx, h + 0.4, cz), 0xb0b3b6);
           add({ type: 'frustum', x: cx, z: cz, y0: 0, y1: h, r0: r, r1: r, flat: true, label: 'prédio' });
           mapItems.circles.push({ x: cx, z: cz, r });
+        } else if (hol) {
+          const k = Hollow.kind(hol[0], cx, cz, s, h);
+          Hollow.block(add, { x0: cx - s, x1: cx + s, z0: cz - s, z1: cz + s, h, voids: k.voids, outer: bW, inner: bIn, roof: bRoof, tint, cw: 24, ch: 25.6, ou, ov, label: 'prédio' });
+          walls(bRoof, cx - s - 0.05, cx + s + 0.05, h, h + 0.7, cz - s - 0.05, cz + s + 0.05, 1, 1, 0xb0b3b6);
+          mapItems.boxes.push({ minX: cx - s, maxX: cx + s, minZ: cz - s, maxZ: cz + s });
+          (mapItems.open = mapItems.open || []).push({ minX: cx - s, maxX: cx + s, minZ: cz - s, maxZ: cz + s });
+          Hollow.register('Prédio (' + hol[1] + ')', k.gates, k.top);
         } else {
           walls(bW, cx - s, cx + s, 0, h, cz - s, cz + s, 24, 25.6, tint, ou, ov); // célula 3 x 3,2 m, 8 células na textura
           top(bRoof, cx - s, cx + s, h, cz - s, cz + s, 0x8a8d90);
@@ -284,6 +305,7 @@
         }
         // coisas no telhado (menos no prédio do heliponto)
         if (!(i === 0 && j === 1)) {
+          if (hol) { if (R() < 0.7) { R(); R(); } if (R() < 0.6) { R(); R(); } if (h > 30 && R() < 0.6) { R(); R(); } continue; } // mesmo sorteio, sem nada no teto
           if (R() < 0.7) { // caixa d'água redonda
             const tx = cx + (R() - 0.5) * 8, tz = cz + (R() - 0.5) * 8;
             bRoof.add(new THREE.CylinderGeometry(1.4, 1.4, 2.4, 20), mat(tx, h + 1.2, tz), 0x9fb3c0);
@@ -304,6 +326,7 @@
       }
     }
     scene.add(bW.mesh(bMat));
+    scene.add(bIn.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
     scene.add(bRoof.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
 
     /* ---- praças ---- */
@@ -368,6 +391,9 @@
 
     /* ---- bairro de casas ---- */
     const hm = newHouseMergers(), drive = new Merger();
+    // casas abertas (o drone entra pela porta da frente e sai no fundo): número da casa → andares
+    const OPEN = { 2: 1, 13: 2, 22: 1, 37: 2, 50: 1 };
+    let nHouse = 0;
     for (let k = 0; k < NB_X.length - 1; k++) {
       for (let l = 0; l < NB_Z.length - 1; l++) {
         const bx0 = NB_X[k] + (k === 0 ? 6 : 5), bx1 = NB_X[k + 1] - 5;
@@ -379,8 +405,10 @@
             const floors = R() < 0.3 ? 2 : 1;
             const cx = (lx0 + lx1) / 2 + (R() - 0.5) * 2;
             const cz = front < 0 ? lz0 + 3.5 + d / 2 : lz1 - 3.5 - d / 2;
-            const h = house(hm, R, { x: cx, z: cz, w, d, floors, front });
-            houseObstacles(add, h, 'casa');
+            const op = OPEN[nHouse++];
+            const h = house(op ? newHouseMergers() : hm, R, { x: cx, z: cz, w, d, floors, front }); // a aberta sorteia igual, mas é desenhada à parte
+            if (op) openHouse(hm, add, h, op, front, 'Casa do bairro', mapItems);
+            else houseObstacles(add, h, 'casa');
             mapItems.boxes.push({ minX: h.x0, maxX: h.x1, minZ: h.z0, maxZ: h.z1 });
             // garagem com carro ao lado
             const sideX = cx + (w / 2 + 1.8) * (R() < 0.5 ? -1 : 1);
@@ -389,7 +417,7 @@
               top(drive, sideX - 1.4, sideX + 1.4, 0.04, Math.min(za, zb), Math.max(za, zb), 0xbdb8ae);
               if (R() < 0.6) out.parked.push({ x: sideX, z: front < 0 ? lz0 + 3 : lz1 - 3, heading: front < 0 ? 0 : Math.PI });
             }
-            if (R() < 0.6) out.trees.push({ x: (lx0 + lx1) / 2 + (R() - 0.5) * 6, z: front < 0 ? lz1 - 2.5 : lz0 + 2.5, kind: R() < 0.7 ? 'round' : 'pine', trunkH: 1.6, top: 5 + R() * 3, rad: 1.4 + R() * 0.8 });
+            if (R() < 0.6) { const tr = { x: (lx0 + lx1) / 2 + (R() - 0.5) * 6, z: front < 0 ? lz1 - 2.5 : lz0 + 2.5, kind: R() < 0.7 ? 'round' : 'pine', trunkH: 1.6, top: 5 + R() * 3, rad: 1.4 + R() * 0.8 }; if (!op) out.trees.push(tr); } // casa aberta: quintal do fundo livre
           }
         }
       }
@@ -444,5 +472,5 @@
     TOD.on(() => { winMat.emissiveIntensity = TOD.pick(0, 0.55, 1); });
     return winMat;
   }
-  window.City = { build, house, houseObstacles, bench, houseMaterials, newHouseMergers, addHouseMeshes, windowMaterial, freeRanges, NB_X, NB_Z, TW_X, TW_Z, IN_X, IN_Z };
+  window.City = { build, house, houseObstacles, openHouse, bench, houseMaterials, newHouseMergers, addHouseMeshes, windowMaterial, freeRanges, NB_X, NB_Z, TW_X, TW_Z, IN_X, IN_Z };
 })();

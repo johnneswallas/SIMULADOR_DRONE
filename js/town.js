@@ -14,9 +14,11 @@
     const hm = City.newHouseMergers();
     const solid = new Merger();          // paredes coloridas, toldos, placas, coreto...
     const glass = new Merger();          // vitrines e janelas de loja
-    const bW = new Merger(), bRoof = new Merger();
+    const bW = new Merger(), bRoof = new Merger(), bIn = new Merger();
 
     /* ---- casas de tamanhos diferentes num quarteirão ---- */
+    const OPEN = { 3: 1, 9: 2, 16: 1 }; // casas abertas: número → andares
+    let nHouse = 0, nApt = 0;
     function houses(bx0, bx1, bz0, bz1) {
       const mz = (bz0 + bz1) / 2;
       for (const [lz0, lz1, front] of [[bz0, mz, -1], [mz, bz1, 1]]) {
@@ -29,15 +31,17 @@
           const cx = x + lotW / 2, setback = 2 + R() * 2.5;
           const cz = front < 0 ? lz0 + setback + size.d / 2 : lz1 - setback - size.d / 2;
           if (Math.abs(cz - mz) < size.d / 2 - 0.5 && (front < 0 ? cz + size.d / 2 > mz : cz - size.d / 2 < mz)) { x += lotW; continue; }
-          const h = City.house(hm, R, { x: cx, z: cz, w: size.w, d: size.d, floors: size.f, front, roofH: size.w > 9 ? 2.6 : 2 });
-          City.houseObstacles(add, h, 'casa');
+          const op = OPEN[nHouse++];
+          const h = City.house(op ? City.newHouseMergers() : hm, R, { x: cx, z: cz, w: size.w, d: size.d, floors: size.f, front, roofH: size.w > 9 ? 2.6 : 2 });
+          if (op) City.openHouse(hm, add, h, op, front, 'Casa da cidadezinha', mapItems);
+          else City.houseObstacles(add, h, 'casa');
           mapItems.boxes.push({ minX: h.x0, maxX: h.x1, minZ: h.z0, maxZ: h.z1 });
           // muro baixo na frente com portão
           const zf = front < 0 ? lz0 + 0.3 : lz1 - 0.3, mc = R() < 0.5 ? 0xe8e2d6 : h.wallColor;
           solid.add(new THREE.BoxGeometry(lotW * 0.4, 1, 0.2), mat(x + lotW * 0.2, 0.5, zf), mc);
           solid.add(new THREE.BoxGeometry(lotW * 0.4, 1, 0.2), mat(x + lotW * 0.8, 0.5, zf), mc);
           for (const mx of [x + lotW * 0.2, x + lotW * 0.8]) add({ type: 'box', minX: mx - lotW * 0.2, maxX: mx + lotW * 0.2, minY: 0, maxY: 1, minZ: zf - 0.1, maxZ: zf + 0.1, label: 'muro' });
-          if (R() < 0.55) out.trees.push({ x: cx + (R() - 0.5) * (lotW - 3), z: front < 0 ? lz1 - 2.2 : lz0 + 2.2, kind: R() < 0.75 ? 'round' : 'pine', trunkH: 1.5, top: 4.5 + R() * 3, rad: 1.3 + R() * 0.9 });
+          if (R() < 0.55) { const tr = { x: cx + (R() - 0.5) * (lotW - 3), z: front < 0 ? lz1 - 2.2 : lz0 + 2.2, kind: R() < 0.75 ? 'round' : 'pine', trunkH: 1.5, top: 4.5 + R() * 3, rad: 1.3 + R() * 0.9 }; if (!op) out.trees.push(tr); } // casa aberta: quintal do fundo livre
           if (R() < 0.35) out.parked.push({ x: x + lotW * 0.5 + (R() < 0.5 ? -1 : 1) * (size.w / 2 + 0.8 > lotW / 2 - 1 ? 0 : size.w / 2 + 0.8), z: zf + (front < 0 ? 2.6 : -2.6), heading: front < 0 ? 0 : Math.PI, skip: size.w / 2 + 2.2 > lotW / 2 });
           x += lotW;
         }
@@ -47,11 +51,20 @@
     /* ---- prédio baixo com janelas ---- */
     function apartment(cx, cz, w, d, floors) {
       const h = floors * 3.2, tint = [0xf2ead8, 0xdfe3e6, 0xe9c9b4, 0xd8cfc0, 0xf5e6c8][Math.floor(R() * 5)];
-      walls(bW, cx - w / 2, cx + w / 2, 0, h, cz - d / 2, cz + d / 2, 24, 25.6, tint, Math.floor(R() * 8) / 8, Math.floor(R() * 8) / 8);
-      top(bRoof, cx - w / 2, cx + w / 2, h, cz - d / 2, cz + d / 2, 0x8a8d90);
+      const ou = Math.floor(R() * 8) / 8, ov = Math.floor(R() * 8) / 8, x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
+      const hol = nApt++;
+      if (hol < 2) { // os 2 primeiros são vazados: túnel no térreo (norte-sul) e um andar aberto de lado a lado (leste-oeste)
+        const v = hol === 0 ? [[cx - 3, cx + 3, 0, 4.5, z0, z1]] : [[x0, x1, 3.2, 7.2, cz - 3, cz + 3]];
+        Hollow.block(add, { x0, x1, z0, z1, h, voids: v, outer: bW, inner: bIn, roof: bRoof, tint, cw: 24, ch: 25.6, ou, ov, label: 'prédio' });
+        (mapItems.open = mapItems.open || []).push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 });
+        if (hol === 0) Hollow.register('Prédio da cidadezinha (túnel)', [[cx, 2.25, z1, 0, 6, 4.5, 'entrada do túnel'], [cx, 2.25, z0, 0, 6, 4.5, 'saída do túnel']]);
+        else Hollow.register('Prédio da cidadezinha (andar aberto)', [[x0, 5.2, cz, Math.PI / 2, 6, 4, 'andar aberto (entrada)'], [x1, 5.2, cz, Math.PI / 2, 6, 4, 'andar aberto (saída)']]);
+      } else walls(bW, x0, x1, 0, h, z0, z1, 24, 25.6, tint, ou, ov);
+      if (hol >= 2) top(bRoof, cx - w / 2, cx + w / 2, h, cz - d / 2, cz + d / 2, 0x8a8d90);
       walls(bRoof, cx - w / 2 - 0.05, cx + w / 2 + 0.05, h, h + 0.6, cz - d / 2 - 0.05, cz + d / 2 + 0.05, 1, 1, 0xb0b3b6);
       bRoof.add(new THREE.CylinderGeometry(1.1, 1.1, 1.8, 18), mat(cx + w * 0.25, h + 0.9, cz), 0x9fb3c0);
-      const o = add({ type: 'box', minX: cx - w / 2, maxX: cx + w / 2, minY: 0, maxY: h, minZ: cz - d / 2, maxZ: cz + d / 2, label: 'prédio' });
+      const o = { type: 'box', minX: cx - w / 2, maxX: cx + w / 2, minY: 0, maxY: h, minZ: cz - d / 2, maxZ: cz + d / 2, label: 'prédio' };
+      if (hol >= 2) add(o);
       add({ type: 'frustum', x: cx + w * 0.25, z: cz, y0: h, y1: h + 1.8, r0: 1.1, r1: 1.1, label: "caixa d'água" });
       mapItems.boxes.push(o);
     }
@@ -247,6 +260,7 @@
 
     // janelas dos prédios e paredes
     scene.add(bW.mesh(City.windowMaterial()));
+    scene.add(bIn.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
     scene.add(bRoof.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
     scene.add(solid.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
     const gMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xffd08a, emissiveIntensity: 0 });

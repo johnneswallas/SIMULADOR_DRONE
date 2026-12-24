@@ -148,7 +148,7 @@
     add({ type: 'seg', ax: X(RL.x0), ay: RL.y, az: Z(RL.z), bx: X(RL.x1), by: RL.y, bz: Z(RL.z), r: 0.05, label: 'corrimão' });
     for (const x of [RL.x0 + 0.4, (RL.x0 + RL.x1) / 2, RL.x1 - 0.4]) add({ type: 'seg', ax: X(x), ay: 0, az: Z(RL.z), bx: X(x), by: RL.y, bz: Z(RL.z), r: 0.04, label: 'corrimão' });
     // escadinha de 3 degraus com corrimão no meio (canto sudeste)
-    { const x0 = 19, z0 = 3, z1 = 11, sd = 0.9, sh = 0.3;
+    { const x0 = 19, z0 = -6, z1 = 1, sd = 0.9, sh = 0.3;
       for (let k = 0; k < 3; k++) { const y = (k + 1) * sh, xa = x0 + k * sd; m.add(BOX, mat(X(xa + (3 - k) * sd / 2), y / 2, Z((z0 + z1) / 2), 0, (3 - k) * sd, y, z1 - z0), CONC); box(xa, x0 + 3 * sd, 0, y, z0, z1, 'escadinha'); }
       m.add(BOX, mat(X(x0 + 3 * sd + 1.2), 0.45, Z((z0 + z1) / 2), 0, 2.4, 0.9, z1 - z0), CONC); box(x0 + 3 * sd, x0 + 3 * sd + 2.4, 0, 0.9, z0, z1, 'escadinha');
       const L = Math.hypot(3 * sd, 0.9);
@@ -161,7 +161,7 @@
     for (const lx of [-20, -14, -8, 8, 14]) City.bench(m, add, X(lx), Z(PD - 1.2), 0, true);   // lado sul, olhando para o norte
     // sentados na borda do bowl (pernas para dentro) e em pé perto dos quarter pipes e da funbox
     [[-14.5, CZ0 - 0.55, Math.PI], [-9.5, CZ0 - 0.55, Math.PI], [-12, CZ1 + 0.55, 0]].forEach(([lx, lz, h]) => walkers.push({ kind: 'fixed', cur: { x: X(lx), z: Z(lz), y: H, h, pose: 'sit' } }));
-    [[11, -7.4, 0], [13, -7.6, 0], [2, 3, Math.PI / 2], [-20, PD - 1.25, 0], [8, PD - 1.25, 0]].forEach(([lx, lz, h], k) => walkers.push({ kind: 'fixed', kid: k === 2, cur: { x: X(lx), z: Z(lz), y: k > 2 ? 0.42 : 0.04, h, pose: k > 2 ? 'sit' : 'stand' } }));
+    [[11, -7.4, 0], [13, -7.6, 0], [2, 3, Math.PI / 2], [-20, PD - 2.6, 0], [8, PD - 2.6, 0.3]].forEach(([lx, lz, h], k) => walkers.push({ kind: 'fixed', kid: k === 2, cur: { x: X(lx), z: Z(lz), y: 0.04, h, pose: 'stand' } }));
     walkers.push({ kind: 'wander', area: { x0: X(-2), x1: X(5), z0: Z(-6), z1: Z(2) } }, { kind: 'wander', area: { x0: X(-2), x1: X(5), z0: Z(-6), z1: Z(2) }, kid: true });
 
     scene.add(m.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));

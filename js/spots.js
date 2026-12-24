@@ -131,6 +131,8 @@
     g.fillStyle = '#e4ded0'; g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1;
     for (const b of mi.boxes) { g.fillRect(X(b.minX), Y(b.minZ), (b.maxX - b.minX) * s, (b.maxZ - b.minZ) * s); if (s > 1) g.strokeRect(X(b.minX), Y(b.minZ), (b.maxX - b.minX) * s, (b.maxZ - b.minZ) * s); }
     for (const o of mi.circles) { g.beginPath(); g.arc(X(o.x), Y(o.z), Math.max(1.5, o.r * s), 0, Math.PI * 2); g.fill(); }
+    g.strokeStyle = '#2fd3ff'; g.lineWidth = 2.5; // prédios e casas abertos (dá para entrar)
+    for (const b of mi.open || []) g.strokeRect(X(b.minX) - 1, Y(b.minZ) - 1, (b.maxX - b.minX) * s + 2, (b.maxZ - b.minZ) * s + 2);
     g.fillStyle = 'rgba(40,110,40,.85)';
     for (const t of mi.trees) { const x = X(t.x), y = Y(t.z); if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue; g.beginPath(); g.arc(x, y, Math.max(1.2, t.r * s), 0, Math.PI * 2); g.fill(); }
     g.strokeStyle = 'rgba(255,205,80,.9)'; g.lineWidth = 1.5;

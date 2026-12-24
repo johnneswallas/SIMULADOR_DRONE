@@ -965,8 +965,8 @@
     Profiles.flush();
     const cur = Profiles.cur();
     $('userList').innerHTML = Profiles.list().map((p) => {
-      const br = Profiles.best(p.id, 'rings'), bc = Profiles.best(p.id, 'course'), bt = Profiles.best(p.id, 'timed'), bf = Profiles.best(p.id, 'film');
-      const rec = [br != null ? 'argolas ' + mmss(br) : '', bc != null ? 'campo ' + mmss(bc) : '', bt ? 'relógio ' + bt + ' checkpoints' : '', bf ? 'filmagem ' + bf + ' pontos' : ''].filter(Boolean).join(' · ');
+      const br = Profiles.best(p.id, 'rings'), bc = Profiles.best(p.id, 'course'), bt = Profiles.best(p.id, 'timed'), bf = Profiles.best(p.id, 'film'), bi = Profiles.best(p.id, 'inside');
+      const rec = [br != null ? 'argolas ' + mmss(br) : '', bc != null ? 'campo ' + mmss(bc) : '', bt ? 'relógio ' + bt + ' checkpoints' : '', bf ? 'filmagem ' + bf + ' pontos' : '', bi != null ? 'prédios ' + mmss(bi) : ''].filter(Boolean).join(' · ');
       return '<div class="user' + (cur && p.id === cur.id ? ' cur' : '') + '"><div class="info"><b>' + esc(p.name) + (cur && p.id === cur.id ? ' (atual)' : '') + '</b>' +
         '<small>Jogou ' + Profiles.dur(p.playS) + ' · voou ' + Profiles.dur(p.flightS) + ' · ' + p.flights + ' decolagens · ' + p.crashes + ' quedas · ' + (p.distM / 1000).toFixed(1).replace('.', ',') + ' km voados · ' + (p.photos || 0) + ' fotos</small>' +
         '<small>Altura máx. ' + Math.round(p.maxAltM) + ' m · distância máx. ' + Math.round(p.maxDistM) + ' m' + (rec ? ' · Recordes: ' + rec : '') + '</small></div>' +

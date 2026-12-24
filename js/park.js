@@ -372,7 +372,7 @@
       { id: 'parque3', name: 'Parque (gramado oeste)', x: LAWNS[1].x, z: LAWNS[1].z + 10, heading: Math.PI / 2 },
       { id: 'parque4', name: 'Parque (parquinho)', x: fun.PG.x + 20, z: fun.PG.z + 2, heading: -Math.PI / 2 },
       { id: 'parque5', name: 'Parque (castelinho e casas do bosque)', x: fun.CA.x, z: fun.CA.z + 20, heading: 0 },
-      { id: 'parque7', name: 'Parque (pista de skate)', x: SK.x + 23, z: SK.z - 3, heading: -Math.PI / 2 },
+      { id: 'parque7', name: 'Parque (pista de skate)', x: SK.x + 12, z: SK.z, heading: -Math.PI / 2 },
       { id: 'parque6', name: 'Parque (lago dos pedalinhos)', x: east2[0] + 8, z: east2[1] - 12, heading: -Math.PI / 2 },
     ];
 

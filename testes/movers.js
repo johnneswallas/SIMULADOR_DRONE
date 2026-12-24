@@ -16,7 +16,7 @@ const puppeteer = require('puppeteer-core');
     function inside(o) {
       let c, r;
       if (o.type === 'sphere') { c = { x: o.x, y: Math.max(0.5, o.y), z: o.z }; r = o.r * 0.7; }
-      else if (o.type === 'frustum') { c = { x: o.x, y: Math.min(1, (o.y0 + o.y1) / 2), z: o.z }; r = o.r0 * 0.6; }
+      else if (o.type === 'frustum') { c = { x: o.x, y: Math.max(o.y0 + 0.4, Math.min(1, (o.y0 + o.y1) / 2)), z: o.z }; r = o.r0 * 0.6; } // gente sentada no alto: mede no corpo
       else if (o.type === 'box') { c = { x: (o.minX + o.maxX) / 2, y: Math.min(1, (o.minY + o.maxY) / 2), z: (o.minZ + o.maxZ) / 2 }; r = Math.min(o.maxX - o.minX, o.maxZ - o.minZ) * 0.35; }
       else return null;
       Sim.query(ix, c.x, c.z, r + 1, BLK);

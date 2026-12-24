@@ -260,6 +260,8 @@
     g.fillStyle = 'rgba(225,220,205,.75)';
     for (const b of mi.boxes) g.fillRect(X(b.minX), Y(b.minZ), (b.maxX - b.minX) * k, (b.maxZ - b.minZ) * k);
     for (const o of mi.circles) { g.beginPath(); g.arc(X(o.x), Y(o.z), o.r * k, 0, Math.PI * 2); g.fill(); }
+    g.strokeStyle = '#2fd3ff'; g.lineWidth = 2;
+    for (const b of mi.open || []) g.strokeRect(X(b.minX), Y(b.minZ), (b.maxX - b.minX) * k, (b.maxZ - b.minZ) * k);
     if (radarRange < 220) {
       g.fillStyle = 'rgba(80,170,80,.7)';
       for (const t of mi.trees) {

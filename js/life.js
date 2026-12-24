@@ -439,7 +439,7 @@
           part(pHead, i, 0, 1.62, 0); part(pHair, i, 0, 1.635, 0.005);
           part(pLeg, i * 2, -0.1, 0.84, 0, 1.45); part(pLeg, i * 2 + 1, 0.1, 0.84, 0, 1.45);
           part(pArm, i * 2, -0.25, 1.41, 0, 0.5); part(pArm, i * 2 + 1, 0.25, 1.41, 0, 0.5);
-          p.obs.x = p.x; p.obs.z = p.z; Sim.addBounds(p.obs);
+          p.obs.x = p.x; p.obs.z = p.z; p.obs.y0 = Math.max(0, p.y - 0.1); p.obs.y1 = p.obs.y0 + 1.05 * p.k; Sim.addBounds(p.obs); // sentado no alto (borda do bowl, balanço): colisão acompanha
           return;
         }
         setBase(p.x, p.y, p.z, p.h, p.k);
@@ -447,7 +447,7 @@
         part(pHead, i, 0, 1.62, 0); part(pHair, i, 0, 1.635, 0.005);
         part(pLeg, i * 2, -0.1, 0.84, 0, sw); part(pLeg, i * 2 + 1, 0.1, 0.84, 0, -sw);
         part(pArm, i * 2, -0.25, 1.41, 0, -sw * 0.8); part(pArm, i * 2 + 1, 0.25, 1.41, 0, sw * 0.8);
-        p.obs.x = p.x; p.obs.z = p.z; Sim.addBounds(p.obs);
+        p.obs.x = p.x; p.obs.z = p.z; p.obs.y0 = Math.max(0, p.y); p.obs.y1 = p.obs.y0 + 1.75 * p.k; Sim.addBounds(p.obs);
       });
       pTorso.instanceMatrix.needsUpdate = pHead.instanceMatrix.needsUpdate = pHair.instanceMatrix.needsUpdate = true;
       pLeg.instanceMatrix.needsUpdate = pArm.instanceMatrix.needsUpdate = true;

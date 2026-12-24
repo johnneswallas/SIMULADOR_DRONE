@@ -4,7 +4,7 @@
   const bk = (k) => (window.Profiles ? Profiles.key(k) : k); // recorde de cada piloto
 
   const C_NOW = 0x2ee86b, C_NEXT = 0xff9f1c;
-  const NAMES = { free: 'Voo livre', rings: 'Percurso de argolas', landing: 'Pouso de precisão', course: 'Campo de treinamento', timed: 'Contra o relógio', film: 'Filmagem no parque', spray: 'Pulverização (Agras)', inspect: 'Inspeção da linha (Matrice 350)',
+  const NAMES = { free: 'Voo livre', rings: 'Percurso de argolas', landing: 'Pouso de precisão', course: 'Campo de treinamento', timed: 'Contra o relógio', film: 'Filmagem no parque', inside: 'Por dentro dos prédios', spray: 'Pulverização (Agras)', inspect: 'Inspeção da linha (Matrice 350)',
     recon: 'Reconhecimento (Mavic 3)', strike: 'Ataque aos caminhões (granadas)', armor: 'FPV contra tanques', infil: 'Infiltração no bunker (Avata)' };
   const isMission = () => !!(window.Missions && Missions.MODEL[type]);
   let lastD = null;
@@ -73,8 +73,10 @@
     if (window.Missions) Missions.init(scene, w);
   }
 
+  let insideCourse = null;
   function start(t) {
     type = t;
+    if (t === 'inside' && !insideCourse) insideCourse = Hollow.course(world.home.x, world.home.z);
     idx = 0; time = 0; running = false; done = false; hits = 0; results = []; penalty = 0; hoverT = 0;
     world.rings.forEach((r) => { r.mesh.visible = false; });
     world.pads.forEach((p) => { p.mesh.visible = false; });
@@ -87,8 +89,13 @@
     if (window.Missions) { if (isMission()) Missions.start(type); else Missions.stop(); }
     paint();
   }
-  function startPos() { return type === 'course' ? world.training.start : type === 'film' ? Filming.startPos(world) : isMission() ? Missions.startPos() : null; }
-  const course = () => world.training.course;
+  function startPos() {
+    if (type === 'inside' && insideCourse) { const c = insideCourse[0], h = world.home; return { x: h.x, y: h.y, z: h.z, heading: Math.atan2(c.x - h.x, -(c.z - h.z)) }; } // na base, virado para o 1º
+    return type === 'course' ? world.training.start : type === 'film' ? Filming.startPos(world) : isMission() ? Missions.startPos() : null;
+  }
+  const course = () => (type === 'inside' ? insideCourse : world.training.course);
+  const isCourse = () => type === 'course' || type === 'inside';
+  const bestKey = () => (type === 'inside' ? 'best.inside' : 'best.course');
 
   function paint() {
     if (type === 'rings') {
@@ -100,8 +107,8 @@
     } else if (type === 'landing') {
       world.pads.forEach((p, i) => { p.mesh.visible = i === idx; });
     }
-    const now = type === 'course' ? course()[idx] : type === 'timed' ? cur : null;
-    const next = type === 'course' ? course()[idx + 1] : null;
+    const now = isCourse() ? course()[idx] : type === 'timed' ? cur : null;
+    const next = isCourse() ? course()[idx + 1] : null;
     if (hlNow) { showHighlight(hlNow, done ? null : now); showHighlight(hlNext, done ? null : next); }
     if (beacon) {
       beacon.visible = type === 'timed' && !done && !!cur;
@@ -130,9 +137,9 @@
     if (idx >= course().length) {
       done = true;
       const total = time + penalty;
-      const best = Store.get(bk('best.course'), null);
+      const best = Store.get(bk(bestKey()), null);
       const rec = best == null || total < best;
-      if (rec) Store.set(bk('best.course'), total);
+      if (rec) Store.set(bk(bestKey()), total);
       paint();
       return { msg: 'Percurso completo! ' + fmtTime(total) + (penalty ? ' (com ' + penalty + ' s de batidas)' : '') + (rec ? ' · RECORDE!' : ''), big: true };
     }
@@ -159,7 +166,7 @@
         }
         return { msg: 'Argola ' + idx + ' de ' + world.rings.length };
       }
-    } else if (type === 'course') {
+    } else if (isCourse()) {
       const cp = course()[idx];
       if (!cp || d.state === 'crashed') return null;
       if ((cp.type === 'gate' || cp.type === 'ring') && crossed(cp, prev, d.pos)) return passCourse();
@@ -198,7 +205,7 @@
   function onEvent(e, d) {
     if (isMission()) return Missions.onEvent(e, d);
     if (type === 'free' || done) return null;
-    if (e.type === 'collision' || e.type === 'crash') { hits++; if (type === 'course') penalty += 3; }
+    if (e.type === 'collision' || e.type === 'crash') { hits++; if (isCourse()) penalty += 3; }
     if (type === 'landing' && e.type === 'landed' && d.state !== 'crashed') {
       const p = world.pads[idx];
       const dist = Math.hypot(d.pos.x - p.x, d.pos.z - p.z);
@@ -216,7 +223,7 @@
       }
       return { msg: 'Pousou fora do alvo ' + p.label, warn: true };
     }
-    if (type === 'course' && e.type === 'landed' && d.state !== 'crashed') {
+    if (isCourse() && e.type === 'landed' && d.state !== 'crashed') {
       const cp = course()[idx];
       if (cp && cp.type === 'land' && Math.hypot(d.pos.x - cp.x, d.pos.z - cp.z) <= cp.r && Math.abs(d.pos.y - cp.y) < 0.4) return passCourse();
     }
@@ -229,7 +236,7 @@
     if (done) return null;
     if (type === 'rings') { const r = world.rings[idx]; return r ? { x: r.x, y: r.y, z: r.z, label: 'Argola ' + (idx + 1) } : null; }
     if (type === 'landing') { const p = world.pads[idx]; return p ? { x: p.x, y: p.y + 0.2, z: p.z, label: 'Alvo ' + p.label } : null; }
-    if (type === 'course') { const cp = course()[idx]; return cp ? { x: cp.x, y: cp.y, z: cp.z, label: (idx + 1) + '. ' + cp.label } : null; }
+    if (isCourse()) { const cp = course()[idx]; return cp ? { x: cp.x, y: cp.y, z: cp.z, label: (idx + 1) + '. ' + cp.label } : null; }
     if (type === 'timed') return cur ? { x: cur.x, y: cur.y, z: cur.z, label: cur.label } : null;
     return null;
   }
@@ -246,8 +253,8 @@
       const last = results.length ? ' · Último ' + results[results.length - 1].toFixed(2).replace('.', ',') + ' m' : '';
       return 'Alvos <b>' + Math.min(idx, world.pads.length) + '/' + world.pads.length + '</b> · Tempo <b>' + fmtTime(time) + '</b>' + last + (done ? ' · <b>FIM</b>' : '');
     }
-    if (type === 'course') {
-      const best = Store.get(bk('best.course'), null), cp = course()[idx];
+    if (isCourse()) {
+      const best = Store.get(bk(bestKey()), null), cp = course()[idx];
       const hov = cp && cp.type === 'hover' && hoverT > 0 ? ' · Parado <b>' + n1(hoverT) + '/' + cp.secs + ' s</b>' : '';
       return 'Checkpoint <b>' + Math.min(idx, course().length) + '/' + course().length + '</b> · Tempo <b>' + fmtTime(time + penalty) + '</b>' +
         (penalty ? ' (+' + penalty + ' s)' : '') + hov + (best != null ? ' · Recorde ' + fmtTime(best) : '') + (done ? ' · <b>COMPLETO</b>' : '');

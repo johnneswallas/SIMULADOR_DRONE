@@ -26,7 +26,7 @@
   function build(scene) {
     const R = U.rng(12345);
     const obstacles = [];
-    const mapItems = { boxes: [], trees: [], poles: [], segs: [], roads: [], circles: [], areas: [], fences: [], dusty: [] };
+    const mapItems = { boxes: [], trees: [], poles: [], segs: [], roads: [], circles: [], areas: [], fences: [], dusty: [], open: [] };
     const add = (o) => { obstacles.push(Sim.addBounds(o)); return o; };
     Dust.init(scene);
 
