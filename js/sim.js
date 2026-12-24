@@ -437,6 +437,7 @@
   function resetDrone(d, home) {
     const n = createDrone(home || d.home);
     n.mode = d.mode; n.gps = d.gps;
+    for (const k of Object.keys(d)) if (!(k in n)) delete d[k]; // limpa sobras do voo anterior (detonou, dano, atitude do FPV...)
     Object.assign(d, n);
   }
   function emit(d, type, msg) { d.events.push({ type, msg }); }
@@ -853,7 +854,7 @@
     if (vn < 0) { d.vel.x -= 1.3 * vn * h.nx; d.vel.y -= 1.3 * vn * h.ny; d.vel.z -= 1.3 * vn * h.nz; }
     const what = h.obj.label || 'obstáculo';
     if (env.collisions === 'crash' && -vn > 0.8) { crash(d, 'Bateu em ' + what); return; }
-    if (d.t.touch <= 0) { emit(d, 'collision', 'Encostou em ' + what); d.t.touch = 0.8; }
+    if (d.t.touch <= 0) { emit(d, 'collision', (-vn > 0.8 ? 'Você bateu em ' : 'Encostou em ') + what); d.t.touch = 0.8; }
   }
 
   // drones grandes: várias esferas (corpo e cada hélice), giradas com o rumo; devolve a batida mais funda

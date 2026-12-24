@@ -24,6 +24,14 @@
   function configure(s) {
     cfg.rcCenter = s.fpvCenter; cfg.rcMax = s.fpvRate; cfg.rcExpo = s.fpvExpo; cfg.uptilt = s.fpvTilt; cfg.fov = s.fpvFov;
     cfg.payload = s.fpvLoad; cfg.batt = s.fpvBatt; cfg.link = s.fpvLink; cfg.thrMode = s.fpvThr; cfg.mode = s.fpvMode || cfg.mode;
+    // modo treino (só no voo livre): bateria e sinal infinitos, batidas sem efeito (só avisa)
+    const free = !window.Exercises || Exercises.type() === 'free';
+    cfg.infBatt = free && !!s.fpvInfBatt; cfg.infLink = free && !!s.fpvInfLink; cfg.noCrash = free && !!s.fpvNoCrash;
+  }
+  const training = () => cfg.infBatt || cfg.infLink || cfg.noCrash;
+  function bump(d, what) { // modo treino: bateu, mas nada acontece com o drone
+    if ((d.bumpT || 0) > 0) return;
+    d.bumpT = 0.8; emit(d, 'collision', 'Você bateu em ' + what);
   }
   const mass = () => FRAME_KG + BATTS[cfg.batt].kg + PAYLOADS[cfg.payload].kg;
   const cda = () => 0.022 + PAYLOADS[cfg.payload].cda;
@@ -58,7 +66,8 @@
     const wind = Sim.windAt(env.wind, d.pos, env.turbulence === false ? 1 : Sim.turbulenceAt(obstacles, d.pos));
     d.windHere = wind;
     if (d.state === 'crashed') { passive(d, dt, obstacles); return; }
-    if (d.kill) { const why = d.kill; d.kill = null; crash(d, why); return; } // derrubado a tiro
+    d.bumpT = Math.max(0, (d.bumpT || 0) - dt);
+    if (d.kill) { const why = d.kill; d.kill = null; if (cfg.noCrash) bump(d, 'tiro / explosão (' + why + ')'); else { crash(d, why); return; } } // derrubado a tiro
     const m = mass(), B = BATTS[cfg.batt];
     // ---- enlace: controle (ELRS) e vídeo
     link(d, env, dt);
@@ -118,7 +127,7 @@
     const vo = 6 * ocv(B, d.soc);
     d.vbat += ((vo - I * B.rint) - d.vbat) * Math.min(1, dt / 0.15);
     if (d.vbat < 6 * B.vmin) { T *= Math.max(0, (d.vbat - 6 * 2.5) / (6 * (B.vmin - 2.5))); } // abaixo do corte: o ESC perde força
-    d.amps = I; d.mah += I * dt / 3.6; d.soc = Math.max(0, 1 - d.mah / B.mah);
+    d.amps = I; d.mah += I * dt / 3.6; if (cfg.infBatt) d.mah = 0; d.soc = Math.max(0, 1 - d.mah / B.mah);
     d.minV = Math.min(d.minV, d.vbat);
     d.thrust = T / m; d.rotor = d.armed ? 0.3 + 1.3 * d.motor : 0;
     d.up = { x: up.x, y: up.y, z: up.z };
@@ -147,7 +156,8 @@
       if (-vn > 2) { d.w.x += (Math.random() - 0.5) * -vn * 3; d.w.z += (Math.random() - 0.5) * -vn * 3; emit(d, 'collision', 'Bateu: ' + (h.obj.label || 'obstáculo')); }
     }
     const wat = Sim.waterAt(obstacles, d.pos.x, d.pos.z);
-    if (wat && d.pos.y <= wat.y + 0.05) { crash(d, PAYLOADS[cfg.payload].boom ? 'Caiu na água (a ogiva não detonou)' : 'Caiu na água'); return; }
+    if (wat && d.pos.y <= wat.y + 0.05 && cfg.noCrash) { bump(d, 'água'); d.pos.y = wat.y + 0.06; if (d.vel.y < 0) d.vel.y = -d.vel.y * 0.3; }
+    else if (wat && d.pos.y <= wat.y + 0.05) { crash(d, PAYLOADS[cfg.payload].boom ? 'Caiu na água (a ogiva não detonou)' : 'Caiu na água'); return; }
     d.groundY = Sim.groundY(obstacles, d.pos.x, d.pos.z, d.pos.y + 0.05);
     if (d.pos.y <= d.groundY) {
       const vimp = -d.vel.y, hs = Math.hypot(d.vel.x, d.vel.z);
@@ -170,6 +180,7 @@
   // bateu: com ogiva detona; sem ogiva, rápido demais quebra
   function impact(d, v, obj, env) {
     const P = PAYLOADS[cfg.payload];
+    if (cfg.noCrash) { if (v > 2) bump(d, obj.label || 'obstáculo'); return false; }
     if (P.boom && d.armed && v > 3) {
       let msg = 'sem alvo';
       if (env.war) msg = env.war.impact({ x: d.pos.x, y: d.pos.y + 0.1, z: d.pos.z }, { x: d.vel.x, y: d.vel.y, z: d.vel.z }) || msg;
@@ -208,6 +219,7 @@
   let linkT = 0;
   function link(d, env, dt) {
     linkT -= dt;
+    if (cfg.infLink) { d.vq = 1; d.cq = 1; d.fsT = 0; d.failsafe = false; return; }
     if (linkT > 0) { if (d.cq < 0.08) d.fsT += dt; else d.fsT = 0; d.failsafe = d.fsT > 1; return; }
     linkT = 0.1;
     const pl = env.pilot || { x: 0, y: 1.7, z: 0 };
@@ -280,6 +292,7 @@
     const arrow = arrows[((Math.round(rel / (Math.PI / 4)) % 8) + 8) % 8];
     let warn = '';
     if (d.failsafe) warn = '!FAILSAFE!';
+    else if (training() && d.armed && (d.flightT % 6) < 1.5) warn = 'MODO TREINO';
     else if (!d.armed && d.state !== 'crashed') warn = 'DESARMADO';
     else if (low) warn = 'BATERIA BAIXA';
     else if (d.vq < 0.35 && cfg.link !== 'fiber') warn = 'VIDEO FRACO';

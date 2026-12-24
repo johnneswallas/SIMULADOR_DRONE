@@ -120,8 +120,9 @@
     return s * a;
   }
 
+  let KS = 1;
   function rampKey(cur, plus, minus, dt) {
-    const target = (keys.has(plus[0]) || keys.has(plus[1]) ? 1 : 0) - (keys.has(minus[0]) || keys.has(minus[1]) ? 1 : 0);
+    const target = ((keys.has(plus[0]) || keys.has(plus[1]) ? 1 : 0) - (keys.has(minus[0]) || keys.has(minus[1]) ? 1 : 0)) * KS;
     const rate = target === 0 ? 6 : 3;
     const d = target - cur;
     const step = rate * dt;
@@ -139,6 +140,9 @@
     // captura para remapear
     if (capture) { doCapture(g); }
 
+    // FPV no teclado: tecla = meia alavanca (alavanca toda com Shift), senão gira rápido demais para controlar
+    const kfull = !(settings.model && window.Sim && (Sim.MODELS[settings.model] || {}).fpv) || keys.has('ShiftLeft') || keys.has('ShiftRight');
+    KS = kfull ? 1 : 0.5;
     kb.lx = rampKey(kb.lx, ['KeyD'], ['KeyA'], dt);
     kb.ly = rampKey(kb.ly, ['KeyW'], ['KeyS'], dt);
     kb.rx = rampKey(kb.rx, ['ArrowRight', 'KeyL'], ['ArrowLeft', 'KeyJ'], dt);

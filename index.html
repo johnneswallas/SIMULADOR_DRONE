@@ -17,7 +17,7 @@
   canvas#view { display: block; width: 100vw; height: 100vh; }
 
   /* ---------- HUD (no jeito do app DJI Fly) ---------- */
-  #hud { position: fixed; inset: 0; pointer-events: none; font-family: "Segoe UI", Roboto, Arial, sans-serif; }
+  #hud { position: fixed; inset: 0; z-index: 5; pointer-events: none; font-family: "Segoe UI", Roboto, Arial, sans-serif; }
   #hud svg { width: 1em; height: 1em; vertical-align: -0.15em; }
   #hud > .top { position: absolute; left: 0; right: 0; top: 0; height: 38px; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 6px;
     background: linear-gradient(rgba(0,0,0,.62), rgba(0,0,0,.18) 80%, rgba(0,0,0,0)); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
@@ -252,7 +252,7 @@
 #osd .warn { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); font-size: 22px; color: #fff; }
 #osd .warn.blink { animation: osdb 1s steps(2) infinite; } @keyframes osdb { 50% { opacity: 0; } }
 body.craft-fpv #osd { display: block; }
-body.craft-fpv.vfpv #vnoise { display: block; }
+body.craft-fpv.vfpv #vnoise, body.camlost #vnoise { display: block; }
 body.craft-fpv #hud .top, body.craft-fpv #hud .dside, body.craft-fpv #navd, body.craft-fpv #camInfo, body.craft-fpv #gimbal, body.craft-fpv #hBattBar { display: none !important; }
 body.craft-fpv.vfpv #view { filter: saturate(.8) contrast(1.08) brightness(1.03); }
 .fpvset { display: none; } body.craft-fpv .fpvset, body.model-fpv .fpvset { display: block; }
@@ -397,6 +397,11 @@ body.craft-fpv.vfpv #view { filter: saturate(.8) contrast(1.08) brightness(1.03)
       <select id="sFpvBatt"><option value="liion">Li-ion 6S2P 8000 mAh (alcance)</option><option value="lipo">LiPo 6S 3300 mAh (força, dura pouco)</option></select></div>
     <div class="row"><label>Enlace<small>Rádio: vídeo analógico 5,8 GHz com chuvisco, cai atrás de obstáculos e perto de bloqueadores (REB). Fibra óptica: imagem limpa e imune a bloqueio, até 10 km de cabo</small></label>
       <select id="sFpvLink"><option value="radio">Rádio (analógico 5,8 GHz + ELRS 900 MHz)</option><option value="fiber">Fibra óptica</option></select></div>
+    <h3 class="sec">Treino do FPV<small> (só no voo livre)</small></h3>
+    <div class="row"><label>Bateria infinita</label><input type="checkbox" id="sFpvInfBatt"></div>
+    <div class="row"><label>Sinal infinito<small>Rádio e vídeo nunca caem (distância, obstáculos e bloqueadores)</small></label><input type="checkbox" id="sFpvInfLink"></div>
+    <div class="row"><label>Batidas sem efeito<small>Só avisa "Você bateu em …": o drone não quebra nem detona</small></label><input type="checkbox" id="sFpvNoCrash"></div>
+    <p class="note">Controles do FPV (modo 2): alavanca esquerda ↕ acelerador (meio = pairar), ↔ girar (yaw). Direita ↕ inclinar para frente/trás (pitch), ↔ inclinar para os lados (roll). Teclado: W/S acelerador, A/D girar, setas inclinam (meia alavanca; segure Shift para alavanca toda). T arma/desarma, M troca ACRO/ANGLE.</p>
     </div>
 
     <h3 class="sec">Zona de guerra</h3>

@@ -13,7 +13,7 @@
     sound: 'real', volume: 70, beeps: true, batt: 'off', battMin: 0, battLow: 30, battRth: true,
     magReal: 'real', range: 1500, vidLag: 'real', maxDist: 0,
     grip: 'real', avoid: 'brake', hostile: true, djiLoad: 'none',
-    fpvMode: 'acro', fpvThr: 'center', fpvRate: 520, fpvCenter: 140, fpvExpo: 0.45, fpvTilt: 30, fpvFov: 100, fpvLoad: 'warhead', fpvBatt: 'liion', fpvLink: 'radio', hands: true, menuOk: 0, menuBack: 1, padGlyphs: 'ps', spot: null,
+    fpvMode: 'acro', fpvThr: 'center', fpvRate: 520, fpvCenter: 140, fpvExpo: 0.45, fpvTilt: 30, fpvFov: 100, fpvLoad: 'warhead', fpvBatt: 'liion', fpvLink: 'radio', fpvInfBatt: false, fpvInfLink: false, fpvNoCrash: false, hands: true, menuOk: 0, menuBack: 1, padGlyphs: 'ps', spot: null,
     show: { state: true, mode: true, gps: true, sig: true, batt: true, obs: true, wind: true, radar: true, alt: true, dist: true, hs: true, vs: true, gimbal: true, cam: true, btns: true },
   };
   const stored = Store.get('settings', {});
@@ -740,8 +740,12 @@
     }
     if (isFpv()) {
       updateOsd(dt);
-      if (view === 'fpv') drawNoise(settings.fpvLink === 'fiber' ? (drone.vq == null ? 1 : drone.vq) : Math.min(drone.vq == null ? 1 : drone.vq, 1), drone.state === 'crashed' && !!drone.boom);
+      if (view === 'fpv') drawNoise(settings.fpvLink === 'fiber' ? (drone.vq == null ? 1 : drone.vq) : Math.min(drone.vq == null ? 1 : drone.vq, 1), drone.state === 'crashed');
     }
+    // qualquer drone que cai: a imagem da câmera vira chuvisco (sem sinal), com o aviso vermelho por cima
+    const lostCam = !isFpv() && view === 'fpv' && drone.state === 'crashed';
+    document.body.classList.toggle('camlost', lostCam);
+    if (lostCam) drawNoise(0, true);
     if (photoReq) { photoReq = false; if (!paused) takePhoto(); }
 
     // vento mostrado (suavizado)
@@ -984,6 +988,7 @@
   bind('sTurb', 'turb');
   bind('sHostile', 'hostile'); bind('sDjiLoad', 'djiLoad');
   bind('sFpvMode', 'fpvMode'); bind('sFpvThr', 'fpvThr');
+  bind('sFpvInfBatt', 'fpvInfBatt'); bind('sFpvInfLink', 'fpvInfLink'); bind('sFpvNoCrash', 'fpvNoCrash');
   bind('sFpvRate', 'fpvRate', null, parseFloat); bind('sFpvCenter', 'fpvCenter', null, parseFloat); bind('sFpvExpo', 'fpvExpo', null, parseFloat);
   bind('sFpvTilt', 'fpvTilt', null, parseFloat); bind('sFpvFov', 'fpvFov', null, parseFloat);
   bind('sFpvLoad', 'fpvLoad'); bind('sFpvBatt', 'fpvBatt'); bind('sFpvLink', 'fpvLink');

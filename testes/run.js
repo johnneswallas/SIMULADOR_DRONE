@@ -8,7 +8,7 @@ const puppeteer = require('puppeteer-core');
   const msgs = [];
   p.on('console', m => { if (['error', 'warning', 'log'].includes(m.type())) msgs.push(m.type() + ': ' + m.text()); });
   p.on('pageerror', e => msgs.push('PAGEERROR: ' + e.message));
-  await p.goto(require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href);
+  await p.goto(require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href, { timeout: 120000 });
   await new Promise(r => setTimeout(r, 4000));
   if (js) { const r = await p.evaluate(js); if (r !== undefined) console.log('R1:', typeof r === 'string' ? r : JSON.stringify(r)); }
   await new Promise(r => setTimeout(r, +wait || 3000));
