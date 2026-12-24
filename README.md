@@ -35,7 +35,9 @@ Os programas prontos (`SimuladorDrone.exe` e `SimuladorDrone.apk`) estão nas **
   - `js/war.js`: a zona de guerra (trincheiras, bunkers, veículos, soldados, tiros).
   - `js/craft.js`: os modelos 3D do Avata 2, Matrice 350 e Agras T50.
   - `js/fpv.js`: o drone FPV de ataque (física acro, bateria, enlace, OSD, modelo 3D).
-  - `js/missions.js`: missões dos drones de trabalho (pulverização com o Agras, inspeção da linha com a Matrice 350).
+  - `js/missions.js`: missões dos drones de trabalho (pulverização com o Agras, inspeção da linha com a Matrice 350) e da zona de guerra (reconhecimento, ataque com granadas, FPV contra tanques, infiltração).
+  - `js/focus.js`: modos de foco como no DJI (ActiveTrack, Spotlight, POI).
+  - `js/parkextra.js`: ciclistas, skatista, pedalinhos e placas com o mapa do parque.
 - `js/life.js`: carros, caminhões, pessoas, vacas, galinhas e trator.
 - `js/exercises.js`: exercícios, incluindo o Campo de treinamento e o Contra o relógio. No Contra o relógio o sinal não cai.
 - `js/input.js`: manete, teclado e ações. `window.__np` é a manete repassada pelo app Android.
@@ -264,3 +266,16 @@ Segunda rodada de correções do v7:
   - troque o `requestAnimationFrame` por `setTimeout` para acelerar e volte o real antes de capturar a tela;
   - para testar o som, use `--autoplay-policy=no-user-gesture-required`.
 - A física (`js/sim.js`) pode ser testada direto no Node, sem navegador.
+
+Terceira rodada do v7:
+- **Menu:** fica sempre na frente (o chuvisco, o OSD e o HUD somem com o menu aberto). Botões com texto curto; as explicações foram para a tela **Ajuda**, com tópicos (comandos, dicas de voo, drones e FPV, zona de guerra, missões, foco e zoom, ajustes) e um botão **?** em cada seção dos Ajustes.
+- **Missões da zona de guerra** (hostilidade sempre ligada, nota no fim):
+  - Reconhecimento (Mavic 3): fotografe a antiaérea, um tanque, um ninho de metralhadora, o bloqueador e um caminhão; depois pouse no bunker seguro.
+  - Ataque com granadas (Mavic 3): destrua os 3 caminhões em movimento; recarregue no bunker seguro.
+  - FPV contra tanques: destrua os 2 tanques que andam (escotilha, anel da torre ou motor), com até 3 drones.
+  - Infiltração (Avata 2): entre pela trincheira e pouse na mesa de mapas da sala de comando.
+- **Foco como no DJI:** ponha uma pessoa, um bicho ou um veículo no meio da tela e aperte **Q** (ou ◎ na tela). **E** troca entre ActiveTrack (segue), Spotlight (a câmera fica no alvo) e POI (órbita).
+- **Zoom:** roda do mouse, **Z**/**X** ou os botões +/−. O limite depende do drone: Mini 4x, Air 3x ótico (até 9x), Mavic 3 7x ótico (até 28x), Matrice 56x. O zoom digital alto borra a imagem.
+- **Praças das cidades:** cachorros (latem sozinhos de vez em quando, latido mais alto), pombos e passarinhos.
+- **Parque:** ciclistas na trilha externa, skatista na praça do coreto, pedalinhos no lago, casal com cachorro e placas com o mapa nas entradas. A filmagem passou a ter 8 planos: parallax no coreto, ActiveTrack do ciclista, revelação do castelinho e zenital do parquinho, além dos 4 de antes.
+- Testes novos: `testes/foco.js` (os 3 modos de foco seguindo um alvo andando).
