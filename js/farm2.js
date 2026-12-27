@@ -148,7 +148,7 @@
     pts.forEach(([x, z], i) => { const s = 0.82 + R() * 0.3; mesh.setMatrixAt(i, mat(x, 0, z, R() * 6.28, s, s * (0.9 + R() * 0.2), s)); });
     const cx = (plot.x0 + plot.x1) / 2, cz = (plot.z0 + plot.z1) / 2;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, h / 2, cz), Math.hypot(plot.x1 - plot.x0, plot.z1 - plot.z0) / 2 + h + 2);
-    scene.add(mesh);
+    scene.add(mesh); Lod.register(mesh, g.boundingSphere.center, g.boundingSphere.radius, Lod.FAR_SMALL);
     return mesh;
   }
   function grid(plot, sx, sz, R, jit) {
@@ -370,7 +370,7 @@
     const C = new THREE.Color();
     const parts = spec.parts.map((p) => {
       const mesh = new THREE.InstancedMesh(p.geo, p.mat, Math.max(1, n));
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; if (n > 0) Lod.dyn(mesh);
       scene.add(mesh);
       return Object.assign({ mesh }, p);
     });
@@ -594,7 +594,7 @@
     for (let i = 0; i < 18; i++) bales.push([STUB.x0 + 8 + R() * (STUB.x1 - STUB.x0 - 16), STUB.z0 + 6 + R() * (STUB.z1 - STUB.z0 - 12)]);
     const baleMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.75, 0.75, 1.2, 18), new THREE.MeshLambertMaterial({ map: baleTex }), bales.length); baleMesh.frustumCulled = false;
     bales.forEach(([x, z], i) => { baleMesh.setMatrixAt(i, mat(x, 0.75, z, R() * 6.28, 1, 1, 1, 0, Math.PI / 2)); add({ type: 'sphere', x, y: 0.75, z, r: 0.8, label: 'fardo de feno' }); });
-    scene.add(baleMesh);
+    baleMesh.userData = { chunk: true, maxD: Lod.FAR_SMALL }; scene.add(baleMesh);
 
     /* ---- pivô central ---- */
     const rings = U.canvas(512, 512, (g) => {
@@ -771,7 +771,7 @@
     pen(PIG, 'w'); pen(HEN, 's'); pen(COW, 'w');
     const postMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.08, 1, 6), new THREE.MeshLambertMaterial({ color: 0x8a6d4a }), posts.length); postMesh.frustumCulled = false;
     posts.forEach(([x, z, h], i) => postMesh.setMatrixAt(i, mat(x, h / 2, z, 0, 1, h, 1)));
-    scene.add(postMesh);
+    postMesh.userData = { chunk: true, maxD: Lod.FAR_SMALL }; scene.add(postMesh);
     scene.add(railM.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
 
     /* ---- animais ---- */

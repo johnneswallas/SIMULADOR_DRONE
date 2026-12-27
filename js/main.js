@@ -99,6 +99,8 @@
   resize();
 
   const world = World.build(scene);
+  Lod.splitStatic(scene, [sky, world.groundMesh]); // malhas fixas grandes em pedaços de 200 m (só desenha o que está na tela e perto)
+  Lod.sizeCull(scene, [sky, world.groundMesh]); // objetos pequenos somem quando ficam minúsculos na tela
   Exercises.init(scene, world);
   scene.add(camera);
   const pilotFig = PilotFig.build(scene, QUAL);
@@ -768,6 +770,7 @@
     while (poses.length > 2 && now - poses[0].t > 1000) poses.shift();
     updateVisuals(dt);
     placeCamera(dt, false);
+    Lod.update(camera, view === 'fpv' ? zoom : 1, scene.fog.far + 50, view !== 'pilot'); // perto detalhado, longe simplificado
     // o piloto (boneco) e, na visão do piloto, as mãos com o controle
     pilotFig.update(dt, world.pilot, drone.pos, view !== 'pilot');
     pilotFig.hands.visible = view === 'pilot' && settings.hands && started && !paused;
@@ -1267,6 +1270,6 @@
   openMenu();
   renderPilot();
   requestAnimationFrame(frame);
-  window.__sim = { drone, env, settings, world, renderer, nav, applySettings, avoid, pilotFig, showPanel, goSpot, takePhoto: () => { photoReq = true; }, drop: () => dropBomb(), // para testes
+  window.__sim = { scene, drone, env, settings, world, renderer, nav, applySettings, avoid, pilotFig, showPanel, goSpot, takePhoto: () => { photoReq = true; }, drop: () => dropBomb(), // para testes
     setView: (v) => { view = v; snapCamera(); }, cam: (p, t) => { camOverride = p ? { p, t } : null; }, start: startExercise, get gimbal() { return gimbal; }, set gimbal(v) { gimbal = v; } };
 })();

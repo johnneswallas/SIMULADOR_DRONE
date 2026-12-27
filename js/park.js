@@ -40,11 +40,16 @@
   }
   function treeTemplate(R) {
     const wood = new Merger(), leaf = new Merger(), segs = [], blobs = [];
+    const woodF = new Merger(), leafF = new Merger(); // versão de longe: só o tronco e tufos de 20 faces
     const H = 4.5 + R() * 3, tr = 0.34 + R() * 0.14, WC = 0x5e4630;
     limb(wood, [0, -0.2, 0], [0, H + 0.4, 0], tr, tr * 0.8, WC);
+    woodF.add(Lod.trunk(4, tr, tr * 0.8, H + 0.6), mat(0, -0.2, 0), WC);
     segs.push({ a: [0, 0, 0], b: [0, H + 0.4, 0], r: tr });
-    const ico = new THREE.IcosahedronGeometry(1, 1);
-    const blob = (c, r) => { leaf.add(ico, mat(c[0], c[1], c[2], R() * 6, r, r * 0.78, r), R() < 0.5 ? 0xffffff : 0xe6eedd); blobs.push({ c, r: r * 0.86 }); };
+    const ico = new THREE.IcosahedronGeometry(1, 1), icoF = new THREE.IcosahedronGeometry(1, 0);
+    const blob = (c, r) => {
+      const m = mat(c[0], c[1], c[2], R() * 6, r, r * 0.78, r), col = R() < 0.5 ? 0xffffff : 0xe6eedd;
+      leaf.add(ico, m, col); leafF.add(icoF, m, col); blobs.push({ c, r: r * 0.86 });
+    };
     const nb = 4 + Math.floor(R() * 3);
     let topY = H;
     for (let b = 0; b < nb; b++) {
@@ -64,7 +69,7 @@
       blob([e2[0], e2[1] + 0.6, e2[2]], 1.8 + R() * 1.0);
     }
     blob([0, topY + 2.2, 0], 3.2 + R() * 1.2); // topo da copa
-    return { wood: wood.build(), leaf: leaf.build(), segs, blobs, top: topY + 5, canopyR: 8 };
+    return { wood: wood.build(), leaf: leaf.build(), woodF: woodF.build(), leafF: leafF.build(), segs, blobs, top: topY + 5, canopyR: 8 };
   }
 
   function build(scene, add, mapItems) {
@@ -309,12 +314,10 @@
     TPL.forEach((tp, ti) => {
       const list = placed.filter((p) => p.t === ti);
       if (!list.length) return;
-      const wm = new THREE.InstancedMesh(tp.wood, woodMat, list.length), lm = new THREE.InstancedMesh(tp.leaf, leafMat, list.length);
-      wm.frustumCulled = lm.frustumCulled = false;
+      const wm = Lod.make(scene, tp.wood, tp.woodF, woodMat, list.length, { cap: 120 }), lm = Lod.make(scene, tp.leaf, tp.leafF, leafMat, list.length, { cap: 120 });
       list.forEach((p, i) => {
         const M = mat(p.x, 0, p.z, p.ry, p.k, p.k, p.k);
-        wm.setMatrixAt(i, M); lm.setMatrixAt(i, M);
-        lm.setColorAt(i, C.setHSL(0.26 + R() * 0.07, 0.42 + R() * 0.2, 0.24 + R() * 0.08));
+        wm.set(i, M); lm.set(i, M, C.setHSL(0.26 + R() * 0.07, 0.42 + R() * 0.2, 0.24 + R() * 0.08));
         // colisão: tronco e galhos (segmentos) e tufos da copa (esferas), girados e escalados como o desenho
         tp.segs.forEach((sg, j) => {
           const A = V.set(sg.a[0], sg.a[1], sg.a[2]).applyMatrix4(M).toArray(), B = V.set(sg.b[0], sg.b[1], sg.b[2]).applyMatrix4(M).toArray();
@@ -325,8 +328,7 @@
         mapItems.trees.push({ x: p.x, z: p.z, r: tp.canopyR * p.k });
         trees.push({ x: p.x, z: p.z, y: tp.top * p.k * 0.7 });
       });
-      lm.instanceColor.needsUpdate = true;
-      scene.add(wm, lm);
+      wm.add(); lm.add();
     });
     // fileira de árvores menores em volta do parque (as normais do mapa)
     const border = [];
@@ -736,7 +738,7 @@
     const headingOf = (dx, dz) => Math.atan2(dx, -dz);
     const angTo = (a, b, k) => a + Sim.angDiff(b, a) * k;
     const instParts = (parts, n, colors) => parts.map((p) => {
-      const m = new THREE.InstancedMesh(p.geo, p.mat || M(0xffffff), Math.max(1, n)); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m);
+      const m = new THREE.InstancedMesh(p.geo, p.mat || M(0xffffff), Math.max(1, n)); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (n > 0) Lod.dyn(m); scene.add(m);
       if (p.tint && colors) for (let i = 0; i < n; i++) m.setColorAt(i, new THREE.Color(colors[i % colors.length]));
       return Object.assign({ mesh: m }, p);
     });

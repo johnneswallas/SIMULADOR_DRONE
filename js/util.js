@@ -165,12 +165,15 @@
   const OFF = [0, 0, 0];
   function separate(list, r, len, y) {
     const n = list.length, reach = 2 * (r + (len || 0)), offs = len ? [-len, 0, len] : [0];
-    for (let i = 0; i < n; i++) {
-      const a = list[i];
-      for (let j = i + 1; j < n; j++) {
-        const b = list[j];
+    // ordena por x e só compara vizinhos (antes era todo mundo com todo mundo)
+    const ord = list.slice().sort((p, q) => p.x - q.x);
+    for (let ii = 0; ii < n; ii++) {
+      const a = ord[ii], i = ii;
+      for (let jj = ii + 1; jj < n; jj++) {
+        const b = ord[jj], j = jj;
         const dx0 = b.x - a.x, dz0 = b.z - a.z;
-        if (dx0 > reach || dx0 < -reach || dz0 > reach || dz0 < -reach) continue;
+        if (dx0 > reach + 0.5) break; // em ordem de x: daqui em diante todos estão longe
+        if (dx0 < -reach || dz0 > reach || dz0 < -reach) continue;
         let best = 1e9, bx = 0, bz = 0;
         const fax = Math.sin(a.h || 0), faz = -Math.cos(a.h || 0), fbx = Math.sin(b.h || 0), fbz = -Math.cos(b.h || 0);
         for (const oa of offs) for (const ob of offs) {

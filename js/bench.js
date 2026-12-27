@@ -31,7 +31,7 @@
 
   function begin(a) {
     api = a;
-    run = { i: 0, t: 0, ft: [], world: 0, phys: 0, draw: 0, tri: 0, calls: 0, n: 0, res: [] };
+    run = { i: 0, t: 0, ft: [], world: 0, phys: 0, draw: 0, tri: 0, calls: 0, n: 0, res: [], p0: null };
     api.start('free');
     last = performance.now();
   }
@@ -49,13 +49,16 @@
     const P = PLACES[run.i];
     run.t += ms / 1000;
     if (run.t > WARM) {
+      if (!run.p0) run.p0 = Object.assign({}, World.prof);
       run.ft.push(ms); run.n++;
       run.world += t.world; run.phys += t.phys; run.draw += t.draw;
       run.tri = Math.max(run.tri, inf.triangles); run.calls = Math.max(run.calls, inf.calls);
     }
     if (run.t > WARM + SECS) {
-      run.res.push(Object.assign({ name: P.name }, stats(run)));
-      Object.assign(run, { t: 0, ft: [], world: 0, phys: 0, draw: 0, tri: 0, calls: 0, n: 0 });
+      const pr = World.prof, p0 = run.p0 || pr, parts = {};
+      ['life', 'farm2', 'park', 'war'].forEach((k) => { parts[k] = (pr[k] - p0[k]) / Math.max(1, pr.n - p0.n); });
+      run.res.push(Object.assign({ name: P.name, parts }, stats(run)));
+      Object.assign(run, { t: 0, ft: [], world: 0, phys: 0, draw: 0, tri: 0, calls: 0, n: 0, p0: null });
       if (++run.i >= PLACES.length) return finish(renderer);
     }
     const Q = PLACES[run.i], a = run.t * 0.3; // uma volta devagar em torno do lugar
@@ -77,7 +80,7 @@
       const r = all[ql];
       out.push('Gráficos ' + ql + ' · ' + r.quando, 'GPU: ' + r.dev.gpu + ' · tela ' + r.dev.tela + ' · desenho ' + r.dev.desenho);
       r.res.forEach((s) => out.push('  ' + s.name + ': ' + q(s.fps) + ' qps (pior ' + q(s.low) + ') · ' + k(s.tri) + ' triângulos · ' + s.calls +
-        ' desenhos · mundo ' + f1(s.world) + ' ms, física ' + f1(s.phys) + ' ms, envio ' + f1(s.draw) + ' ms'));
+        ' desenhos · mundo ' + f1(s.world) + ' ms, física ' + f1(s.phys) + ' ms, envio ' + f1(s.draw) + ' ms' + (s.parts ? ' [gente/carros ' + f1(s.parts.life) + ', fazenda ' + f1(s.parts.farm2) + ', parque ' + f1(s.parts.park) + ', guerra ' + f1(s.parts.war) + ']' : '')));
     });
     return out.join('\n');
   }

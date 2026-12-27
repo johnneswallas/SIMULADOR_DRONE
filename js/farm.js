@@ -69,7 +69,7 @@
     pts.forEach(([x, z], i) => { const s = 0.8 + R() * 0.35; corn.setMatrixAt(i, mat(x, 0, z, R() * 6.28, s, s, s)); });
     add({ type: 'box', minX: CORN.x0 + 0.3, maxX: CORN.x1 - 0.3, minY: 0, maxY: 2.1, minZ: CORN.z0 + 0.6, maxZ: CORN.z1 - 0.3, label: 'milharal', crop: true });
     corn.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3((CORN.x0 + CORN.x1) / 2, 1.2, (CORN.z0 + CORN.z1) / 2), Math.hypot(CORN.x1 - CORN.x0, CORN.z1 - CORN.z0) / 2 + 3); // recorte de tela pelo talhão
-    scene.add(corn);
+    scene.add(corn); Lod.register(corn, corn.geometry.boundingSphere.center, corn.geometry.boundingSphere.radius, Lod.FAR_SMALL);
 
     /* ---- canteiros em fileiras (verdura) ---- */
     const rows = new Merger();
@@ -95,7 +95,7 @@
     }
     const fruit = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 8, 6), new THREE.MeshLambertMaterial({ color: 0xff8a1e }), fruits.length); fruit.frustumCulled = false; // instâncias espalhadas: o recorte padrão usaria só a origem
     fruits.forEach((p, i) => fruit.setMatrixAt(i, mat(p[0], p[1], p[2])));
-    scene.add(fruit);
+    fruit.userData = { chunk: true, maxD: Lod.FAR_SMALL }; scene.add(fruit);
 
     /* ---- construções ---- */
     const hm = City.newHouseMergers();
@@ -168,7 +168,7 @@
     rect(COOP, 'e');
     const postMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.08, 1.3, 8), new THREE.MeshLambertMaterial({ color: 0x8a6d4a }), posts.length); postMesh.frustumCulled = false; // instâncias espalhadas: o recorte padrão usaria só a origem
     posts.forEach(([x, z], i) => postMesh.setMatrixAt(i, mat(x, 0.65, z)));
-    scene.add(postMesh);
+    postMesh.userData = { chunk: true, maxD: Lod.FAR_SMALL }; scene.add(postMesh);
     scene.add(rails.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
     mapItems.fences.push(PASTURE, COOP);
 
@@ -183,7 +183,7 @@
       baleMesh.setMatrixAt(i, mat(x, 0.75, z, R() * 6.28, 1, 1, 1, 0, Math.PI / 2));
       add({ type: 'sphere', x, y: 0.75, z, r: 0.8, label: 'fardo de feno' });
     });
-    scene.add(baleMesh);
+    baleMesh.userData = { chunk: true, maxD: Lod.FAR_SMALL }; scene.add(baleMesh);
 
     /* ---- pessoas da fazenda ---- */
     out.walkers.push({ kind: 'wander', area: { x0: -140, x1: -92, z0: 60, z1: 90 } });

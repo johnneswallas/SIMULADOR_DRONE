@@ -318,15 +318,25 @@
     }
 
     // luz da torre pisca; brilho à noite
-    let blink = 0;
+    let blink = 0, slowPark = 0, slowWar = 0;
+    const PARK_A = { x0: -1260, x1: -360, z0: -600, z1: -80 };
     TOD.on(() => { tGlow.visible = TOD.mode !== 'day'; });
     function update(dt, env, drone, paused) {
       const dr = paused ? null : drone;
+      const T = World.prof, t0 = performance.now();
       life.update(dt, dr);
+      const t1 = performance.now();
       const gw = env ? Sim.windAt(env.wind, { x: drone ? drone.pos.x : 0, y: 1.5, z: drone ? drone.pos.z : 0 }, 1) : null;
       farm2.update(dt, dr, gw);
-      park.update(dt, dr);
-      war.update(dt, dr);
+      const t2 = performance.now();
+      // parque e guerra longe do drone e da câmera: atualizam 5 vezes por segundo (ninguém vê o passo maior)
+      const nearA = (A) => [Lod.cam, dr && dr.pos].some((p) => p && p.x > A.x0 - 350 && p.x < A.x1 + 350 && p.z > A.z0 - 350 && p.z < A.z1 + 350);
+      slowPark += dt; slowWar += dt;
+      if (nearA(PARK_A) || slowPark >= 0.2) { park.update(Math.min(slowPark, 0.25), dr); slowPark = 0; }
+      const t3 = performance.now();
+      if (nearA(War.AREA) || slowWar >= 0.2) { war.update(Math.min(slowWar, 0.25), dr); slowWar = 0; }
+      const t4 = performance.now();
+      T.life += t1 - t0; T.farm2 += t2 - t1; T.park += t3 - t2; T.war += t4 - t3; T.n++;
       lastDrone = dr;
       if (dr) propWash(dt, dr);
       Dust.update(dt, gw);
@@ -360,23 +370,31 @@
     const roundG = new Merger();
     const blobs = [[0, 0.12, 0, 0.74], [0.42, -0.12, 0.2, 0.56], [-0.42, -0.1, -0.2, 0.58], [0.05, -0.15, -0.46, 0.52], [0, 0.5, 0.04, 0.5]];
     blobs.forEach(([x, y, z, r], k) => roundG.add(new THREE.SphereGeometry(r, 10, 7), mat(x, y, z), k === 4 ? 0xffffff : 0xe2ecd8));
+    // versões de longe (poucos triângulos): copa com 3 bolas de 20 faces, pinheiro de 6 lados, tronco de 4 lados
+    const pineF = new Merger();
+    pineF.add(new THREE.ConeGeometry(1, 0.55, 6, 1, true), mat(0, 0.275, 0), 0xd9e6d0);
+    pineF.add(new THREE.ConeGeometry(0.78, 0.5, 6, 1, true), mat(0, 0.55, 0), 0xeaf2e2);
+    pineF.add(new THREE.ConeGeometry(0.52, 0.42, 6, 1, true), mat(0, 0.79, 0), 0xffffff);
+    const roundF = new Merger();
+    [0, 1, 2, 4].forEach((k) => { const [x, y, z, r] = blobs[k]; roundF.add(new THREE.IcosahedronGeometry(r, 0), mat(x, y, z), k === 4 ? 0xffffff : 0xe2ecd8); });
     const trunkGeo = new THREE.CylinderGeometry(0.18, 0.26, 1, 10); trunkGeo.translate(0, 0.5, 0);
     const pines = trees.filter((t) => t.kind === 'pine'), rounds = trees.filter((t) => t.kind !== 'pine');
-    const trunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), trees.length); trunkMesh.frustumCulled = false; // instâncias espalhadas: o recorte padrão usaria só a origem
-    const pineMesh = new THREE.InstancedMesh(pineG.build(), new THREE.MeshLambertMaterial({ vertexColors: true }), Math.max(1, pines.length)); pineMesh.frustumCulled = false; // instâncias espalhadas: o recorte padrão usaria só a origem
-    const roundMesh = new THREE.InstancedMesh(roundG.build(), new THREE.MeshLambertMaterial({ vertexColors: true }), Math.max(1, rounds.length)); roundMesh.frustumCulled = false; // instâncias espalhadas: o recorte padrão usaria só a origem
+    const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const trunkL = Lod.make(scene, trunkGeo, Lod.trunk(4, 0.26, 0.18, 1), new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), trees.length, { cap: 500 });
+    const pineL = Lod.make(scene, pineG.build(), pineF.build(), leafMat, pines.length, { cap: 250 });
+    const roundL = Lod.make(scene, roundG.build(), roundF.build(), leafMat, rounds.length, { cap: 350 });
     const C = new THREE.Color();
     let ip = 0, ir = 0;
     trees.forEach((t, k) => {
       const th = t.thick || 1; // tronco mais grosso nas árvores grandes
       add({ type: 'frustum', x: t.x, z: t.z, y0: 0, y1: t.trunkH, r0: 0.26 * th, r1: 0.18 * th, label: 'árvore' });
-      trunkMesh.setMatrixAt(k, mat(t.x, 0, t.z, 0, th, t.trunkH, th));
+      trunkL.set(k, mat(t.x, 0, t.z, 0, th, t.trunkH, th));
       if (t.color) C.setHex(t.color).offsetHSL(0, 0, (R() - 0.5) * 0.06);
       else C.setHSL(0.27 + R() * 0.08, 0.45 + R() * 0.2, 0.22 + R() * 0.1);
       if (t.kind === 'pine') {
         const base = t.trunkH - 0.5;
         add({ type: 'frustum', x: t.x, z: t.z, y0: base, y1: t.top, r0: t.rad, r1: 0, label: 'árvore' });
-        pineMesh.setMatrixAt(ip, mat(t.x, base, t.z, R() * 6.28, t.rad, t.top - base, t.rad)); pineMesh.setColorAt(ip, C); ip++;
+        pineL.set(ip, mat(t.x, base, t.z, R() * 6.28, t.rad, t.top - base, t.rad), C); ip++;
       } else {
         // copa oval apoiada no tronco; colisão por esferas empilhadas
         const cp = U.canopy(t);
@@ -385,11 +403,11 @@
           const yk = n === 1 ? cp.cy : cp.bottom + t.rad * 0.7 + (t.top - t.rad * 0.7 - cp.bottom - t.rad * 0.7) * k / (n - 1);
           add({ type: 'sphere', x: t.x, y: yk, z: t.z, r: Math.min(t.rad, cp.ry) * 0.95, label: 'árvore' });
         }
-        roundMesh.setMatrixAt(ir, mat(t.x, cp.posY, t.z, R() * 6.28, t.rad, cp.sy, t.rad)); roundMesh.setColorAt(ir, C); ir++;
+        roundL.set(ir, mat(t.x, cp.posY, t.z, R() * 6.28, t.rad, cp.sy, t.rad), C); ir++;
       }
       mapItems.trees.push({ x: t.x, z: t.z, r: t.rad });
     });
-    scene.add(trunkMesh); if (pines.length) scene.add(pineMesh); if (rounds.length) scene.add(roundMesh);
+    trunkL.add(); if (pines.length) pineL.add(); if (rounds.length) roundL.add();
   }
 
   function distSeg(px, pz, ax, az, bx, bz) {
@@ -442,5 +460,5 @@
     };
   }
 
-  window.World = { build, HOME, PILOT, PAD_R };
+  window.World = { build, HOME, PILOT, PAD_R, prof: { life: 0, farm2: 0, park: 0, war: 0, n: 0 } }; // prof: tempo gasto por parte (medição)
 })();

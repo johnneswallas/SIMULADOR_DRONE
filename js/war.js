@@ -946,7 +946,7 @@
     ];
     parts.forEach((p) => {
       p.mesh = new THREE.InstancedMesh(p.geo, p.mat || M(0xffffff), Math.max(1, n));
-      p.mesh.frustumCulled = false; p.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      p.mesh.frustumCulled = false; p.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (n > 0) Lod.dyn(p.mesh);
       if (p.tint) for (let i = 0; i < n; i++) p.mesh.setColorAt(i, new THREE.Color(UNI[Math.floor(R() * UNI.length)]));
       scene.add(p.mesh);
     });

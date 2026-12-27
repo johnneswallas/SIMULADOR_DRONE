@@ -16,7 +16,7 @@
     const m = new THREE.InstancedMesh(geo, material, Math.max(1, n));
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.frustumCulled = false;
-    if (n === 0) m.count = 0;
+    if (n === 0) m.count = 0; else Lod.dyn(m); // só desenha os que estão na tela e perto
     scene.add(m);
     return m;
   }

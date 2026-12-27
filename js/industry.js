@@ -128,7 +128,7 @@
     const contMesh = new THREE.InstancedMesh(contGeo, new THREE.MeshLambertMaterial({ map: ribbed }), conts.length); contMesh.frustumCulled = false; // instâncias espalhadas: o recorte padrão usaria só a origem
     const C = new THREE.Color();
     conts.forEach(([x, y, z, c], i) => { contMesh.setMatrixAt(i, mat(x, y, z)); contMesh.setColorAt(i, C.setHex(c)); });
-    scene.add(contMesh);
+    contMesh.userData = { chunk: true }; scene.add(contMesh);
 
     /* ---- guindaste de torre (gira devagar) ---- */
     const crane = { x: 108, z: -432, H: 42, ang: 0.6 };
