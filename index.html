@@ -478,6 +478,8 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
       <select id="sTod"><option value="day">Dia</option><option value="dusk">Entardecer</option><option value="night">Noite</option></select></div>
     <div class="row"><label>Gráficos<small>“Leve” roda melhor em celular e PC fraco (recarrega o jogo)</small></label>
       <select id="sQuality"><option value="alto">Alto</option><option value="medio">Médio</option><option value="leve">Leve</option></select></div>
+    <div class="row"><label>Desempenho<small>Mede quadros por segundo em 5 lugares do mapa (para a versão de celular)</small></label>
+      <button data-panel="pBench">Medir…</button></div>
     <div class="row"><label>Controles na tela<small>Alavancas e botões para tocar (celular)</small></label>
       <select id="sTouch"><option value="auto">Automático</option><option value="on">Sempre</option><option value="off">Nunca</option></select></div>
 
@@ -508,6 +510,13 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
     <div class="row"><label>Botão de confirmar<small id="okDesc"></small></label><button class="small" id="bMenuOk">Mudar</button></div>
     <div class="row"><label>Botão de voltar<small id="backDesc"></small></label><button class="small" id="bMenuBack">Mudar</button></div>
     <div class="back"><button data-panel="pMain">← Voltar</button></div>
+  </div>
+
+  <div class="card" id="pBench" style="display:none">
+    <h2>Desempenho</h2>
+    <p class="sub">A câmera dá uma volta em 5 lugares (base, cidade, parque, fazenda e guerra), 10 s em cada. Deixe o aparelho parado e na tomada se puder. Verde: bom; amarelo: dá para jogar; vermelho: trava.</p>
+    <div id="benchOut"></div>
+    <div class="back"><button data-panel="pSet">← Voltar</button><button id="bFps">Contador na tela</button><button id="bBenchCopy">Copiar resultado</button><button class="primary" id="bBench">Medir agora</button></div>
   </div>
 
   <div class="card" id="pHelp" style="display:none">
@@ -647,6 +656,7 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
 <script src="js/hud.js"></script>
 <script src="js/pilotfig.js"></script>
 <script src="js/spots.js"></script>
+<script src="js/bench.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

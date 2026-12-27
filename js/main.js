@@ -725,6 +725,7 @@
         }
       }
       acc += dt;
+      const tPhys = performance.now();
       while (acc >= STEP) {
         const prev = { x: drone.pos.x, y: drone.pos.y, z: drone.pos.z };
         preSpd = Math.hypot(drone.vel.x, drone.vel.y, drone.vel.z);
@@ -739,6 +740,7 @@
         flushEvents();
         acc -= STEP;
       }
+      Bench.t.phys = performance.now() - tPhys;
       if (Exercises.type() === 'film') { const fm = Filming.frame(dt, { drone, gimbal, aspect: camera.aspect, zoom }); if (fm) HUD.toast(fm.msg, fm.big ? 7 : 3); }
       // sensores de obstáculo
       senseObstacles(dt);
@@ -757,7 +759,9 @@
     }
 
     War.hostile = settings.hostile !== false || Missions.isWar(Exercises.type()); // nas missões de guerra sempre
+    const tWorld = performance.now();
     world.update(dt, env, drone, paused);
+    Bench.t.world = performance.now() - tWorld;
     Exercises.animate(now / 1000);
     frameNow = now;
     poses.push({ t: now, x: drone.pos.x, y: drone.pos.y, z: drone.pos.z, h: drone.heading, g: gimbal });
@@ -785,7 +789,8 @@
       else if (nav.st.bars <= 1) gap = 180 + Math.random() * 300;
       else if (nav.st.bars === 2) gap = 90;
     }
-    if (now - lastRender >= gap) { renderer.render(scene, camera); lastRender = now; }
+    if (now - lastRender >= gap) { const tDraw = performance.now(); renderer.render(scene, camera); lastRender = now; Bench.t.draw = performance.now() - tDraw; }
+    Bench.frame(renderer);
     document.body.classList.toggle('vfpv', view === 'fpv');
     if (!paused) { updateBombs(dt); refill(dt); }
     updatePayVisual();
@@ -865,7 +870,7 @@
 
   /* ---------------- menus ---------------- */
   const menu = $('menu');
-  const panels = ['pMain', 'pSet', 'pPad', 'pHelp', 'pSpot', 'pUser'];
+  const panels = ['pMain', 'pSet', 'pPad', 'pHelp', 'pSpot', 'pUser', 'pBench'];
   // Ajuda: tópicos; "Ajustes" é montado a partir das próprias linhas dos ajustes (nome + explicação)
   function helpTopic(id, anchor) {
     document.querySelectorAll('.helpsec').forEach((e) => e.classList.toggle('on', e.id === id));
@@ -896,6 +901,7 @@
     if (id !== 'pPad') { Input.cancelCapture(); MenuNav.cancel(); wizard = null; $('capMsg').textContent = ''; }
     if (id === 'pSpot') Spots.open(settings.spot);
     if (id === 'pUser') renderUsers();
+    if (id === 'pBench') { Bench.render($('benchOut')); $('bFps').textContent = 'Contador na tela: ' + (Bench.overlayOn() ? 'ligado' : 'desligado'); }
     if (id === 'pMain') renderPilot();
     MenuNav.focus(null);
   }
@@ -1124,6 +1130,15 @@
   syncPreset();
   // qualidade: precisa recarregar para montar o cenário de novo
   $('sQuality').value = settings.quality;
+  // medição de desempenho (versão de celular)
+  $('bBench').addEventListener('click', () => Bench.begin({ start: startExercise, cam: (p, t) => { camOverride = p ? { p, t } : null; }, done: () => { openMenu(); showPanel('pBench'); } }));
+  $('bFps').addEventListener('click', () => { $('bFps').textContent = 'Contador na tela: ' + (Bench.toggleOverlay() ? 'ligado' : 'desligado'); });
+  $('bBenchCopy').addEventListener('click', () => {
+    const txt = Bench.text();
+    const ok = () => HUD.toast('Resultado copiado: cole na conversa', 3);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok, () => window.prompt('Copie o texto:', txt));
+    else window.prompt('Copie o texto:', txt);
+  });
   $('sQuality').addEventListener('change', () => { settings.quality = $('sQuality').value; saveSettings(); location.reload(); });
   // velocidades de cada modo: sem teto; acima do real fica laranja e aparece o aviso com o máximo real
   const SPEED_KEYS = [['vH', 'Horizontal', 0.5, 'm/s', 'velocidade horizontal'], ['vUp', 'Subida', 0.2, 'm/s', 'subida'], ['vDown', 'Descida', 0.2, 'm/s', 'descida'], ['yawDeg', 'Giro (°/s)', 5, '°/s', 'giro']];
