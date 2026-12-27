@@ -776,7 +776,8 @@
 
     /* ---- animais ---- */
     const specs = animalSpecs(R), L = DENS < 0.5;
-    const herds = [herd(scene, specs.cow, L ? 6 : 10, COW, R, dynamic), herd(scene, specs.pig, L ? 7 : 12, PIG, R, dynamic), herd(scene, specs.hen, L ? 14 : 28, HEN, R, dynamic)];
+    const HN = (pc, leve) => U.phone ? Math.max(3, Math.round(pc * U.crowd)) : L ? leve : pc; // no celular: fração do PC no Alto
+    const herds = [herd(scene, specs.cow, HN(10, 6), COW, R, dynamic), herd(scene, specs.pig, HN(12, 7), PIG, R, dynamic), herd(scene, specs.hen, HN(28, 14), HEN, R, dynamic)];
 
     /* ---- máquinas trabalhando ---- */
     const combine = new THREE.Group();

@@ -14,6 +14,8 @@
   const SK = { x: -1030, z: -205 };                 // pista de skate (ao sul do lago novo)
   const LOOP_M = 14;                                // pista a 14 m da água
   const QL = U.quality === 'leve' ? 0.5 : U.quality === 'medio' ? 0.75 : 1;
+  // no celular a quantidade de gente e bichos vem de U.crowd (fração do PC no Alto): as pessoas são cortadas no Life
+  const PQ = U.phone ? 1 : QL, AQ = U.phone ? U.crowd : QL;
 
   function lakePts(scale, add, L) {
     L = L || LAKE;
@@ -339,21 +341,21 @@
 
     /* ---------- pessoas: corredores e caminhantes na pista, gente nas entradas e no gramado ---------- */
     const SH = [0xff3b30, 0xffcc00, 0x34c759, 0x007aff, 0xaf52de, 0xff9500, 0xffffff];
-    for (let i = 0; i < Math.round(7 * QL + 1); i++) walkers.push({ kind: 'loop', pts: loop, speed: 2.9 + R() * 0.6, dir: 1, width: 1.8, shirt: SH[i % SH.length], jogger: i === 0, y: 0.04 });
-    for (let i = 0; i < Math.round(10 * QL + 2); i++) walkers.push({ kind: 'loop', pts: loop, speed: 1.2 + R() * 0.3, width: 2.0, dog: i < 3, y: 0.04 });
+    for (let i = 0; i < Math.round(7 * PQ + 1); i++) walkers.push({ kind: 'loop', pts: loop, speed: 2.9 + R() * 0.6, dir: 1, width: 1.8, shirt: SH[i % SH.length], jogger: i === 0, y: 0.04 });
+    for (let i = 0; i < Math.round(10 * PQ + 2); i++) walkers.push({ kind: 'loop', pts: loop, speed: 1.2 + R() * 0.3, width: 2.0, dog: i < 3, y: 0.04 });
     // pista do lago novo
-    for (let i = 0; i < Math.round(3 * QL + 1); i++) walkers.push({ kind: 'loop', pts: loop2, speed: 2.8 + R() * 0.6, dir: 1, width: 1.8, shirt: SH[(i + 3) % SH.length], y: 0.04 });
-    for (let i = 0; i < Math.round(6 * QL + 2); i++) walkers.push({ kind: 'loop', pts: loop2, speed: 1.1 + R() * 0.3, width: 2.0, dog: i < 1, y: 0.04 });
+    for (let i = 0; i < Math.round(3 * PQ + 1); i++) walkers.push({ kind: 'loop', pts: loop2, speed: 2.8 + R() * 0.6, dir: 1, width: 1.8, shirt: SH[(i + 3) % SH.length], y: 0.04 });
+    for (let i = 0; i < Math.round(6 * PQ + 2); i++) walkers.push({ kind: 'loop', pts: loop2, speed: 1.1 + R() * 0.3, width: 2.0, dog: i < 1, y: 0.04 });
     entries.slice(6, 9).forEach((e) => walkers.push({ kind: 'line', a: e[0], b: e[e.length - 1], y: 0.04 }));
     for (let i = 0; i < 3; i++) walkers.push({ kind: 'wander', area: { x0: dock.kiosk.x - 4, x1: dock.kiosk.x + 4, z0: dock.kiosk.z + 2.5, z1: dock.kiosk.z + 6 } }); // fila do aluguel
     entries.slice(0, 3).forEach((e) => { for (let i = 0; i < 2; i++) walkers.push({ kind: 'line', a: e[0], b: e[e.length - 1], y: 0.04 }); });
-    for (let i = 0; i < Math.round(5 * QL + 1); i++) walkers.push({ kind: 'area', area: { x0: LAWNS[1].x - 18, x1: LAWNS[1].x + 18, z0: LAWNS[1].z - 18, z1: LAWNS[1].z + 18 }, kid: R() < 0.4 });
+    for (let i = 0; i < Math.round(5 * PQ + 1); i++) walkers.push({ kind: 'area', area: { x0: LAWNS[1].x - 18, x1: LAWNS[1].x + 18, z0: LAWNS[1].z - 18, z1: LAWNS[1].z + 18 }, kid: R() < 0.4 });
     for (let i = 0; i < 4; i++) walkers.push({ kind: 'circle', x: GAZ.x, z: GAZ.z, r: 10.5, dir: R() < 0.5 ? -1 : 1, y: 0.04 });
     // trilha do bosque e os gramados novos
-    for (let i = 0; i < Math.round(6 * QL + 1); i++) walkers.push({ kind: 'loop', pts: trail, speed: i % 2 ? 2.8 + R() * 0.5 : 1.2 + R() * 0.3, width: 1.6, y: 0.04 });
+    for (let i = 0; i < Math.round(6 * PQ + 1); i++) walkers.push({ kind: 'loop', pts: trail, speed: i % 2 ? 2.8 + R() * 0.5 : 1.2 + R() * 0.3, width: 1.6, y: 0.04 });
     walkers.push(...fun.walkers, ...skate.walkers);
     fun.paths.forEach((pp, k) => { const back = pp.concat(pp.slice(1, -1).reverse()); for (let i = 0; i < (k < 4 ? 2 : 1); i++) walkers.push({ kind: 'loop', pts: back, speed: 1.1 + R() * 0.4, width: 1.0, y: 0.04, kid: R() < 0.25 }); });
-    LAWNS.slice(3).forEach((l) => { for (let i = 0; i < Math.round(4 * QL + 1); i++) walkers.push({ kind: 'area', area: { x0: l.x - l.r * 0.6, x1: l.x + l.r * 0.6, z0: l.z - l.r * 0.6, z1: l.z + l.r * 0.6 }, kid: R() < 0.4 }); });
+    LAWNS.slice(3).forEach((l) => { for (let i = 0; i < Math.round(4 * PQ + 1); i++) walkers.push({ kind: 'area', area: { x0: l.x - l.r * 0.6, x1: l.x + l.r * 0.6, z0: l.z - l.r * 0.6, z1: l.z + l.r * 0.6 }, kid: R() < 0.4 }); });
 
     // casal passeando com o cachorro (lado a lado, mesmo passo)
     walkers.push({ kind: 'loop', pts: loop, speed: 1.2, dir: 1, s0: 40, off: -0.4, pair: true, dog: true, shirt: 0x8e44ad, y: 0.04 },
@@ -800,7 +802,7 @@
     }
 
     /* ---- pombos no chão (voam quando o drone chega) ---- */
-    const NPP = Math.round(24 * QL + 6), NPS = Math.round(8 * QL + 2), NPG = NPP + NPS * SITES.length;
+    const NPP = Math.round(24 * AQ + 6), NPS = Math.round(8 * AQ + 2), NPG = NPP + NPS * SITES.length;
     const pigParts = instParts([
       { geo: SPH, x: 0, y: 0.16, z: 0, sx: 0.09, sy: 0.08, sz: 0.15, tint: true },
       { geo: SPH, x: 0, y: 0.26, z: -0.12, sx: 0.05, sy: 0.05, sz: 0.05, mat: M(0x5d6b7a) },
@@ -819,7 +821,7 @@
     /* ---- pássaros voando em círculos sobre as árvores ---- */
     // bandos pelo mapa todo (menos na zona de guerra): [x, z, altura mínima] — mais alto onde tem prédio/chaminé
     const FLOCKS = [[0, 0, 32], [-240, -245, 32], [-112, 62, 34], [-8, 338, 38], [40, 420, 38], [-64, 492, 32], [100, -335, 60], [400, -35, 72], [200, 200, 30], [-300, 150, 30], [150, -550, 30], [600, 150, 30], [-200, 650, 30], [-950, -300, 30], [900, -900, 30]];
-    const NPARK = Math.round(8 * QL + 2), PER = QL < 0.7 ? 2 : 3;
+    const NPARK = Math.round(8 * AQ + 2), PER = AQ < 0.7 ? 2 : 3;
     const NB = NPARK + FLOCKS.length * PER;
     const birdParts = instParts([
       { geo: SPH, x: 0, y: 0, z: 0, sx: 0.12, sy: 0.1, sz: 0.3, tint: true },
@@ -836,7 +838,7 @@
     birds.forEach((b) => dynamic.push(b.obs));
 
     /* ---- patos no lago ---- */
-    const NK = Math.round(8 * QL + 2);
+    const NK = Math.round(8 * AQ + 2);
     const duckParts = instParts([
       { geo: SPH, x: 0, y: 0.12, z: 0, sx: 0.16, sy: 0.12, sz: 0.26, tint: true },
       { geo: SPH, x: 0, y: 0.32, z: -0.2, sx: 0.08, sy: 0.08, sz: 0.09, mat: M(0x1f6b3a) },

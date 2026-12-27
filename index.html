@@ -433,6 +433,8 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
       <select id="sSound"><option value="real">Realista</option><option value="near">Sempre perto</option><option value="off">Desligado</option></select></div>
     <div class="row"><label>Volume</label>
       <input type="range" id="sVol" min="0" max="100" step="5"><output id="oVol"></output></div>
+    <div class="row"><label>Alto-falante do celular<small>Realça os agudos do motor, que o alto-falante pequeno consegue tocar; desligue se usar fone</small></label>
+      <select id="sSpk"><option value="auto">Automático (só no celular)</option><option value="on">Ligado</option><option value="off">Desligado</option></select></div>
     <div class="row"><label>Bipes de aviso<small>Como o controle da DJI: bateria baixa, sem sinal, sem GPS, vento forte</small></label><input type="checkbox" id="sBeeps"></div>
     <div class="row"><label>Bateria<small>Ligada: acaba com o tempo, mais rápido em alta velocidade e subindo</small></label>
       <select id="sBatt"><option value="off">Desligada (infinita)</option><option value="on">Ligada</option></select></div>
@@ -478,6 +480,8 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
       <select id="sTod"><option value="day">Dia</option><option value="dusk">Entardecer</option><option value="night">Noite</option></select></div>
     <div class="row"><label>Gráficos<small>“Leve” roda melhor em celular e PC fraco (recarrega o jogo)</small></label>
       <select id="sQuality"><option value="alto">Alto</option><option value="medio">Médio</option><option value="leve">Leve</option></select></div>
+    <div class="row"><label>Alcance da visão<small>Até onde se enxerga antes da neblina; mais perto roda mais rápido (no Leve, “Automático” é Normal)</small></label>
+      <select id="sSight"><option value="auto">Automático</option><option value="curto">Curto (~220 m)</option><option value="normal">Normal (~300 m)</option><option value="longe">Longe (~500 m)</option><option value="max">Máximo</option></select></div>
     <div class="row"><label>Desempenho<small>Mede quadros por segundo em 5 lugares do mapa (para a versão de celular)</small></label>
       <button data-panel="pBench">Medir…</button></div>
     <div class="row"><label>Controles na tela<small>Alavancas e botões para tocar (celular)</small></label>

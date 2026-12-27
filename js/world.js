@@ -327,11 +327,15 @@
       life.update(dt, dr);
       const t1 = performance.now();
       const gw = env ? Sim.windAt(env.wind, { x: drone ? drone.pos.x : 0, y: 1.5, z: drone ? drone.pos.z : 0 }, 1) : null;
-      farm2.update(dt, dr, gw);
+      let booted = World.booted; // a primeira atualização posiciona tudo
+      if (!booted || !Lod.frozenArea(farm2.area)) farm2.update(dt, dr, gw); // além da neblina: tudo parado
       const t2 = performance.now();
       // parque e guerra longe do drone e da câmera: atualizam 5 vezes por segundo (ninguém vê o passo maior)
       const nearA = (A) => [Lod.cam, dr && dr.pos].some((p) => p && p.x > A.x0 - 150 && p.x < A.x1 + 150 && p.z > A.z0 - 150 && p.z < A.z1 + 150);
-      slowPark += dt; slowWar += dt;
+      // além da neblina (e longe do drone) param de vez
+      if (booted && Lod.frozenArea(PARK_A)) slowPark = 0; else slowPark += dt;
+      if (booted && Lod.frozenArea(War.AREA)) slowWar = 0; else slowWar += dt;
+      World.booted = true;
       // (em passos de no máximo 0,1 s: passos maiores fazem skatistas e veículos saírem do trajeto)
       const steps = (f, acc) => { const n = Math.min(3, Math.ceil(acc / 0.1 - 1e-6)); for (let k = 0; k < n; k++) f(Math.min(0.1, acc / n)); };
       if (nearA(PARK_A) || slowPark >= 0.2) { steps((h) => park.update(h, dr), slowPark); slowPark = 0; }

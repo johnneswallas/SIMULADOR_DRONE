@@ -131,6 +131,32 @@
     o.count = 0; o.frustumCulled = false;
     return true;
   }
+  /* Fios (linhas) soltos e parados no mapa: cada um era uma chamada de desenho. Junta os de mesma cor
+     em lotes de 200 m (segmentos de linha), que somem além da neblina como os outros pedaços. */
+  function mergeLines(scene) {
+    const groups = new Map();
+    for (const o of scene.children.slice()) {
+      if (!o.isLine || o.isLineSegments || o.userData.noBatch || !o.visible) continue;
+      const pos = o.geometry.attributes.position;
+      if (!pos || o.geometry.index || pos.count < 2) continue;
+      o.updateMatrixWorld();
+      const pts = []; const v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) pts.push(v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).clone());
+      const c = pts[0], key = o.material.color.getHexString() + '|' + Math.floor(c.x / 200) + '|' + Math.floor(c.z / 200);
+      let g = groups.get(key);
+      if (!g) groups.set(key, g = { mat: o.material, arr: [] });
+      for (let i = 1; i < pts.length; i++) g.arr.push(pts[i - 1].x, pts[i - 1].y, pts[i - 1].z, pts[i].x, pts[i].y, pts[i].z);
+      scene.remove(o); o.geometry.dispose();
+    }
+    let n = 0;
+    groups.forEach((g) => {
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(g.arr, 3));
+      geo.computeBoundingSphere();
+      const m = new THREE.LineSegments(geo, g.mat); scene.add(m); n++;
+      const bs = geo.boundingSphere; chunks.push({ m, c: bs.center, r: bs.radius });
+    });
+    return n;
+  }
   /* registra uma malha já separada (ex.: um talhão) para sumir longe; maxD: some antes da neblina */
   function register(m, c, r, maxD) { chunks.push({ m, c, r, maxD }); }
   function cullChunks(pos, maxD) {
@@ -205,15 +231,31 @@
     }
   }
 
-  const cam = { x: 0, y: 0, z: 0, k: 1 };
+  const cam = { x: 0, y: 0, z: 0, k: 1, fog: 1e9 };
   const MOVER_D = { alto: 700, medio: 420, leve: 260 }[U.quality] || 420;
   /* gente, bicho e veículo longe da câmera: escala zero (não desenha); a posição e a colisão continuam */
   function far(x, z) { const dx = x - cam.x, dz = z - cam.z, d = MOVER_D * cam.k; return dx * dx + dz * dz > d * d; }
+  /* Além da neblina ninguém vê: gente, bicho e veículo param de se mexer (não gastam nada) e retomam de onde
+     pararam quando voltam a ficar à vista. Perto do drone sempre se mexem (colisão e câmera do drone na tela
+     do controle, quando a vista é a do piloto). */
+  const dr = { x: 0, z: 0, r: 120, on: false };
+  function setDrone(pos, r) { if (!pos) { dr.on = false; return; } dr.on = true; dr.x = pos.x; dr.z = pos.z; dr.r = r || 120; }
+  function frozen(x, z) {
+    const dx = x - cam.x, dz = z - cam.z, F = cam.fog + 30;
+    if (dx * dx + dz * dz < F * F) return false;
+    if (dr.on) { const ex = x - dr.x, ez = z - dr.z; if (ex * ex + ez * ez < dr.r * dr.r) return false; }
+    return true;
+  }
+  /* uma área inteira (retângulo) está além da neblina? */
+  function frozenArea(A) {
+    const near = (px, pz, r) => { const dx = Math.max(A.x0 - px, 0, px - A.x1), dz = Math.max(A.z0 - pz, 0, pz - A.z1); return dx * dx + dz * dz < r * r; };
+    return !near(cam.x, cam.z, cam.fog + 30) && !(dr.on && near(dr.x, dr.z, dr.r));
+  }
   /* camera: a câmera do desenho; frustum=false quando outra câmera também desenha (tela do controle) */
   function update(camera, zoom, maxD, frustum) {
     const pos = camera.position;
     cam.x = pos.x; cam.y = pos.y; cam.z = pos.z; cam.k = Math.min(4, Math.max(1, Math.sqrt(zoom || 1)));
-    if (maxD) cullChunks(pos, maxD);
+    if (maxD) { cullChunks(pos, maxD); cam.fog = maxD; }
     camera.updateMatrixWorld();
     compact(frustum === false ? null : camera, pos.x, pos.z);
     cullSized(pos.x, pos.z);
@@ -230,5 +272,5 @@
     const g = new THREE.CylinderGeometry(r1, r0, h, sides, 1, true); g.translate(0, h / 2, 0); return g;
   }
 
-  window.Lod = { sizeCull, sized, dyn, far, cam, make, update, trunk, groups, BASE, splitStatic, chunks, register, FAR_SMALL: { alto: 1e9, medio: 650, leve: 380 }[U.quality] || 650 };
+  window.Lod = { mergeLines, frozen, frozenArea, setDrone, sizeCull, sized, dyn, far, cam, make, update, trunk, groups, BASE, splitStatic, chunks, register, FAR_SMALL: { alto: 1e9, medio: 650, leve: 380 }[U.quality] || 650 };
 })();

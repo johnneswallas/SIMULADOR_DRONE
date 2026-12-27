@@ -8,9 +8,9 @@
   const DEFAULTS = {
     stickMode: 2, wind: 4, windDir: 'rand', gust: 30, turb: true, collisions: 'crash', sensors: false,
     deadzone: 0.06, expo: 0.2, rthAlt: 100, maxAlt: 120, view: 'fpv', markDrone: true, showSticks: true, tod: 'day',
-    quality: U.quality, touch: 'auto',
+    quality: U.quality, touch: 'auto', sight: 'auto',
     model: 'mini', speedsBy: {}, hud: 'full', gpsReal: 'real', linkReal: 'real',
-    sound: 'real', volume: 70, beeps: true, batt: 'off', battMin: 0, battLow: 30, battRth: true,
+    sound: 'real', spk: 'auto', volume: 70, beeps: true, batt: 'off', battMin: 0, battLow: 30, battRth: true,
     magReal: 'real', range: 1500, vidLag: 'real', maxDist: 0,
     grip: 'real', avoid: 'brake', hostile: true, djiLoad: 'none',
     fpvMode: 'acro', fpvThr: 'center', fpvRate: 520, fpvCenter: 140, fpvExpo: 0.45, fpvTilt: 30, fpvFov: 100, fpvLoad: 'warhead', fpvBatt: 'liion', fpvLink: 'radio', fpvInfBatt: false, fpvInfLink: false, fpvNoCrash: false, hands: true, menuOk: 0, menuBack: 1, padGlyphs: 'ps', spot: null,
@@ -71,6 +71,15 @@
     dusk:  { hor: 0xf3a66b, zen: 0x37476f, fog: [200, 1200], hemi: [0xffd7b8, 0x3d3a40, 0.55], sun: [0xffa060, 0.8, -400, 70, 120], stars: 0.35 },
     night: { hor: 0x1b2440, zen: 0x03050b, fog: [130, 950], hemi: [0x5a6a95, 0x14181e, 0.34], sun: [0xaec6ff, 0.22, -200, 300, -300], stars: 1 },
   };
+  /* alcance da visão (neblina): o que fica além dela não é desenhado nem se mexe — mais perto = mais rápido.
+     auto: Normal no Leve, Máximo no Médio e no Alto. Os metros são do dia; entardecer e noite fecham proporcionalmente. */
+  const SIGHT = { curto: 220, normal: 300, longe: 500 };
+  function setFog(t) {
+    const max = Math.min(t.fog[1] * FOGK, FAR * 0.95);
+    const pick = settings.sight === 'auto' ? (QUAL === 'leve' ? 'normal' : 'max') : settings.sight;
+    const far = SIGHT[pick] ? Math.min(max, SIGHT[pick] * t.fog[1] / 1400) : max;
+    scene.fog.far = far; scene.fog.near = Math.min(t.fog[0] * FOGK, far * t.fog[0] / t.fog[1]);
+  }
   const H = new THREE.Color(), Z = new THREE.Color(), K = new THREE.Color();
   U.TOD.on((mode) => {
     const t = TODS[mode];
@@ -83,7 +92,7 @@
     }
     skyGeo.attributes.color.needsUpdate = true;
     scene.background.setHex(t.hor);
-    scene.fog.color.setHex(t.hor); scene.fog.near = t.fog[0] * FOGK; scene.fog.far = Math.min(t.fog[1] * FOGK, FAR * 0.95);
+    scene.fog.color.setHex(t.hor); setFog(t);
     hemi.color.setHex(t.hemi[0]); hemi.groundColor.setHex(t.hemi[1]); hemi.intensity = t.hemi[2];
     sun.color.setHex(t.sun[0]); sun.intensity = t.sun[1]; sun.position.set(t.sun[2], t.sun[3], t.sun[4]);
     stars.visible = t.stars > 0; stars.material.opacity = t.stars;
@@ -101,6 +110,7 @@
   const preWorld = new Set(scene.children);
   const world = World.build(scene);
   Batch.init(scene, scene.children.filter((o) => !preWorld.has(o))); // peças fixas do mapa viram lotes (menos chamadas de desenho)
+  Lod.mergeLines(scene); // fios soltos viram poucos lotes
   Lod.splitStatic(scene, [sky, world.groundMesh]); // malhas fixas grandes em pedaços de 200 m (só desenha o que está na tela e perto)
   Lod.sizeCull(scene, [sky, world.groundMesh]); // objetos pequenos somem quando ficam minúsculos na tela
   Exercises.init(scene, world);
@@ -690,11 +700,14 @@
   }
 
   /* ---------------- laço ---------------- */
-  const STEP = 1 / 200;
+  /* física: 200 passos por segundo. Só no celular com gráfico Leve, 100 (o voo fica igual nos testes);
+     acima de 12 m/s volta a 200, para não atravessar fio e poste fino entre um passo e outro. */
+  const STEP_FINE = 1 / 200, STEP_LITE = U.phone && QUAL === 'leve' ? 1 / 100 : 1 / 200;
   let acc = 0, last = performance.now();
   let lastInput = null;
   let wasAir = false, statT = 0, spotPad = null;
   const prevRaw = [];
+  const dynBuf = [];
 
   function frame(now) {
     requestAnimationFrame(frame);
@@ -713,7 +726,12 @@
     let hold = null;
     if (!paused) {
       hold = handleActions(inp, dt);
-      env.dynamic = world.dynamic.concat(Exercises.obstacles(), world.extraDynamic ? world.extraDynamic() : []);
+      // lista reaproveitada (criar uma nova a cada quadro gera lixo de memória e engasgos no celular)
+      dynBuf.length = 0;
+      for (const o of world.dynamic) dynBuf.push(o);
+      for (const o of Exercises.obstacles()) dynBuf.push(o);
+      if (world.extraDynamic) for (const o of world.extraDynamic()) dynBuf.push(o);
+      env.dynamic = dynBuf;
       // no contra o relógio o sinal não cai (o desafio é a velocidade)
       NavEnv.update(nav, drone, { dt, tod: settings.tod, pilot: world.pilot, gps: settings.gpsReal, mag: settings.magReal,
         link: Exercises.type() === 'timed' ? 'perfect' : settings.linkReal, range: settings.range, lag: settings.vidLag });
@@ -730,6 +748,7 @@
       }
       acc += dt;
       const tPhys = performance.now();
+      let STEP = Math.hypot(drone.vel.x, drone.vel.y, drone.vel.z) > 12 ? STEP_FINE : STEP_LITE;
       while (acc >= STEP) {
         const prev = { x: drone.pos.x, y: drone.pos.y, z: drone.pos.z };
         preSpd = Math.hypot(drone.vel.x, drone.vel.y, drone.vel.z);
@@ -743,6 +762,7 @@
         if (r) HUD.toast(r.msg, r.big ? 6 : 2.5);
         flushEvents();
         acc -= STEP;
+        if (STEP !== STEP_FINE && Math.hypot(drone.vel.x, drone.vel.y, drone.vel.z) > 12) STEP = STEP_FINE;
       }
       Bench.t.phys = performance.now() - tPhys;
       if (Exercises.type() === 'film') { const fm = Filming.frame(dt, { drone, gimbal, aspect: camera.aspect, zoom }); if (fm) HUD.toast(fm.msg, fm.big ? 7 : 3); }
@@ -772,6 +792,7 @@
     while (poses.length > 2 && now - poses[0].t > 1000) poses.shift();
     updateVisuals(dt);
     placeCamera(dt, false);
+    Lod.setDrone(drone.pos, view === 'pilot' ? scene.fog.far + 80 : 120); // na vista do piloto a tela do controle mostra o que o drone vê
     Lod.update(camera, view === 'fpv' ? zoom : 1, scene.fog.far + 50, view !== 'pilot');
     Batch.update(dt); // perto detalhado, longe simplificado
     // o piloto (boneco) e, na visão do piloto, as mãos com o controle
@@ -1118,6 +1139,7 @@
   bind('sLag', 'vidLag', null, (v) => v);
   bind('sSound', 'sound', null, (v) => v);
   bind('sVol', 'volume', (v) => v + '%', parseFloat);
+  bind('sSpk', 'spk', null, (v) => v);
   bind('sBeeps', 'beeps');
   bind('sBatt', 'batt', null, (v) => v);
   bind('sBattMin', 'battMin', (v) => (v > 0 ? v + ' min' : 'do modelo (' + Sim.MODELS[settings.model].flightMin + ' min)'), parseFloat);
@@ -1146,6 +1168,8 @@
     else window.prompt('Copie o texto:', txt);
   });
   $('sQuality').addEventListener('change', () => { settings.quality = $('sQuality').value; saveSettings(); location.reload(); });
+  $('sSight').value = settings.sight;
+  $('sSight').addEventListener('change', () => { settings.sight = $('sSight').value; saveSettings(); setFog(TODS[U.TOD.mode]); });
   // velocidades de cada modo: sem teto; acima do real fica laranja e aparece o aviso com o máximo real
   const SPEED_KEYS = [['vH', 'Horizontal', 0.5, 'm/s', 'velocidade horizontal'], ['vUp', 'Subida', 0.2, 'm/s', 'subida'], ['vDown', 'Descida', 0.2, 'm/s', 'descida'], ['yawDeg', 'Giro (°/s)', 5, '°/s', 'giro']];
   function speedVal(mode, key) {

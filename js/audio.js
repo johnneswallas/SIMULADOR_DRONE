@@ -3,6 +3,7 @@
 (function () {
   'use strict';
   let ac = null, master, world, bus, lp, pan, noiseG, noiseF, whineG, motors = [], ready = false;
+  let out, spkIn; // saída do zumbido; entrada da correção para alto-falante de celular
   const st = { rpm: [0, 0, 0, 0], prevUp: null, prevYaw: 0, dop: 1, beepT: 0, vol: 0, spin: 0, was: false };
 
   function init() {
@@ -15,6 +16,14 @@
     pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
     lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6000; lp.Q.value = 0.5;
     if (pan) { lp.connect(pan); pan.connect(master); } else lp.connect(master);
+    out = pan || lp;
+    /* Alto-falante de celular quase não toca abaixo de ~300–400 Hz (o zumbido do motor fica entre 100 e 240 Hz):
+       corta o grave que só distorce, comprime e aumenta. Só entra no caminho quando ligado (no PC o som não muda). */
+    spkIn = ac.createBiquadFilter(); spkIn.type = 'highpass'; spkIn.frequency.value = 320; spkIn.Q.value = 0.7;
+    const comp = ac.createDynamicsCompressor();
+    comp.threshold.value = -24; comp.knee.value = 10; comp.ratio.value = 3; comp.attack.value = 0.004; comp.release.value = 0.2;
+    const makeup = ac.createGain(); makeup.gain.value = 2;
+    spkIn.connect(comp); comp.connect(makeup); makeup.connect(master);
     bus = ac.createGain(); bus.gain.value = 0; bus.connect(lp);
     // 4 motores: dente de serra (zumbido) + seno no dobro (brilho); cada um gira um pouco diferente
     for (let i = 0; i < 4; i++) {
@@ -22,6 +31,8 @@
       const o2 = ac.createOscillator(); o2.type = 'sine';
       const g1 = ac.createGain(); g1.gain.value = 0.07;
       const g2 = ac.createGain(); g2.gain.value = 0.05;
+      const g4 = ac.createGain(); g4.gain.value = 0; // 3º harmônico: só no alto-falante do celular
+      const o4 = ac.createOscillator(); o4.type = 'sine'; o4.connect(g4); g4.connect(bus);
       o1.connect(g1); g1.connect(bus); o2.connect(g2); g2.connect(bus);
       o1.frequency.value = 100; o2.frequency.value = 200;
       // chiado agudo do controlador do motor (ESC) e da passagem das pás: é o que mais se ouve do drone parado ligado
@@ -29,8 +40,9 @@
       const g3 = ac.createGain(); g3.gain.value = 0.022;
       o3.connect(g3); g3.connect(bus);
       o1.frequency.value = 100; o2.frequency.value = 200; o3.frequency.value = 600;
-      o1.start(); o2.start(); o3.start();
-      motors.push({ o1, o2, o3, det: 1 + (i - 1.5) * 0.006 });
+      o4.frequency.value = 300;
+      o1.start(); o2.start(); o3.start(); o4.start();
+      motors.push({ o1, o2, o3, o4, g2, g3, g4, det: 1 + (i - 1.5) * 0.006 });
     }
     // chiado do ar das hélices
     const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), ch = buf.getChannelData(0);
@@ -58,6 +70,13 @@
     set(master.gain, on ? (S.volume / 100) : 0, 0.08);
     set(world.gain, on ? (S.volume / 100) * 0.8 : 0, 0.08);
     if (!on) return;
+    // alto-falante do celular: automático no celular; dá para ligar/desligar em Ajustes (ex.: fone no celular)
+    const spk = S.spk === 'on' || (S.spk !== 'off' && U.phone);
+    if (spk !== st.spk) {
+      st.spk = spk;
+      out.disconnect(); out.connect(spk ? spkIn : master);
+      motors.forEach((m) => { set(m.g2.gain, spk ? 0.1 : 0.05, 0.05); set(m.g3.gain, spk ? 0.075 : 0.022, 0.05); set(m.g4.gain, spk ? 0.07 : 0, 0.05); });
+    }
 
     // rotação de cada motor: raiz do empuxo; diferenças ao inclinar e girar
     const motorsOn = d.state !== 'off' && d.state !== 'crashed';
@@ -101,14 +120,15 @@
     const f0 = (s.model && s.model.hz) || 220;
     for (let i = 0; i < 4; i++) {
       const f = Math.max(20, f0 * st.rpm[i] * motors[i].det * st.dop);
-      set(motors[i].o1.frequency, f, 0.03); set(motors[i].o2.frequency, f * 2, 0.03); set(motors[i].o3.frequency, f * 4.1, 0.03);
+      set(motors[i].o1.frequency, f, 0.03); set(motors[i].o2.frequency, f * 2, 0.03); set(motors[i].o3.frequency, f * 4.1, 0.03); set(motors[i].o4.frequency, f * 3, 0.03);
     }
-    const near = real ? Math.min(1, 2.5 / dist) : 1;          // som cai com a distância
+    let near = real ? Math.min(1, 2.5 / dist) : 1;          // som cai com a distância
+    if (st.spk && real) near = Math.max(near, Math.min(0.12, 3 / dist)); // celular: o drone longe ainda se ouve baixinho
     // mais empuxo = mais alto; parado ligado ainda é bem audível (o drone real é barulhento já na marcha lenta)
     const loud = Math.min(1.3, Math.max(avg * avg, motorsOn ? 0.42 * ease : 0));
     set(bus.gain, avg > 0.05 ? loud * near : 0, 0.05);
-    set(noiseG.gain, avg > 0.05 ? Math.max(0.22 * avg * avg * avg, motorsOn ? 0.05 * ease : 0) * near : 0, 0.05);
-    set(noiseF.frequency, 500 + 900 * avg, 0.05);
+    set(noiseG.gain, avg > 0.05 ? Math.max(0.22 * avg * avg * avg, motorsOn ? 0.05 * ease : 0) * near * (st.spk ? 1.8 : 1) : 0, 0.05);
+    set(noiseF.frequency, (st.spk ? 900 : 500) + 900 * avg, 0.05);
     set(lp.frequency, real ? Math.max(500, 9000 / (1 + dist / 25)) : 7000, 0.1); // de longe só chega o grave
     if (pan) {
       let pv = 0;
@@ -193,5 +213,6 @@
 
   window.Sound = { init, update, beep, crash, powerOn, shutter, get ready() { return ready; },
     ctx: () => (ready ? { ac, world } : null), lastSettings: () => st.lastS,
+    _test: () => (ready ? { ac, master } : null),
     debug: () => (ready ? { f: motors[0].o1.frequency.value, g: bus.gain.value, m: master.gain.value, lp: lp.frequency.value, state: ac.state } : null) };
 })();

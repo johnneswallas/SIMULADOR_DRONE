@@ -38,6 +38,18 @@
     return { g, sticks, phone };
   }
 
+  /* junta as malhas dentro de grp (menos o filho skip) numa só, com as cores nos vértices */
+  function collapse(grp, skip) {
+    grp.updateMatrixWorld(true);
+    const inv = grp.matrixWorld.clone().invert(), m = new U.Merger(), rel = new THREE.Matrix4(), gone = [];
+    grp.children.forEach((c) => {
+      if (c === skip) return;
+      c.traverse((o) => { if (o.isMesh) m.add(o.geometry, rel.multiplyMatrices(inv, o.matrixWorld), o.material.color.getHex()); });
+      gone.push(c);
+    });
+    gone.forEach((c) => grp.remove(c));
+    grp.add(m.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
+  }
   function figure() {
     const g = new THREE.Group();
     const skin = M(0xd9a982), shirt = M(0x2f6fb0), jeans = M(0x2b3a55), shoe = M(0x1e1e1e), capM = M(0xc73a2a);
@@ -60,6 +72,8 @@
     const face = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 10), skin); face.position.y = 0.15; face.scale.set(1, 1.12, 1.02); head.add(face);
     const cap = new THREE.Mesh(new THREE.SphereGeometry(0.118, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), capM); cap.position.y = 0.17; head.add(cap);
     const brim = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.012, 0.11), capM); brim.position.set(0, 0.175, -0.13); head.add(brim);
+    // o boneco tinha ~23 peças (uma chamada de desenho cada): vira 2 malhas (corpo com o controle, e cabeça que gira)
+    collapse(head, null); collapse(g, head);
     return { g, head };
   }
 

@@ -307,10 +307,11 @@
     }
   }
   // o que está a até r metros de (x, z), sem repetir; out é reaproveitado
+  let QSTAMP = 1;
   function query(ix, x, z, r, out) {
     out = out || [];
     out.length = 0;
-    const s = ++ix.stamp;
+    const s = ++QSTAMP; // carimbo único entre todos os índices (o objeto guarda o último que o viu)
     for (const o of ix.always) out.push(o);
     for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) {
       for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
@@ -318,8 +319,8 @@
         if (!c) continue;
         for (let n = 0; n < c.length; n++) {
           const o = c[n];
-          if (ix.marks.get(o) === s) continue;
-          ix.marks.set(o, s);
+          if (o.__qs === s) continue;
+          o.__qs = s;
           out.push(o);
         }
       }

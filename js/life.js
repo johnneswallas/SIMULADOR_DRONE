@@ -120,7 +120,8 @@
     const moving = [];
     for (const r of data.routes) {
       const path = lanePath(r.pts, r.loop, r.lane);
-      for (let i = 0; i < r.cars; i++) moving.push({ path, s: path.total * (i + R() * 0.3) / r.cars, speed: r.speed * (0.92 + R() * 0.12), h: 0, init: false });
+      const nCars = Math.max(1, Math.round(r.cars * U.crowd)); // no celular, menos carros
+      for (let i = 0; i < nCars; i++) moving.push({ path, s: path.total * (i + R() * 0.3) / nCars, speed: r.speed * (0.92 + R() * 0.12), h: 0, init: false });
     }
     const parked = data.parked;
     const NC = moving.length + parked.length;
@@ -161,7 +162,8 @@
     const tMoving = [];
     for (const r of data.truckRoutes || []) {
       const path = lanePath(r.pts, r.loop, r.lane);
-      for (let i = 0; i < r.cars; i++) tMoving.push({ path, s: path.total * (i + R() * 0.3) / r.cars, speed: r.speed * (0.92 + R() * 0.12), h: 0, init: false });
+      const nT = Math.max(1, Math.round(r.cars * U.crowd));
+      for (let i = 0; i < nT; i++) tMoving.push({ path, s: path.total * (i + R() * 0.3) / nT, speed: r.speed * (0.92 + R() * 0.12), h: 0, init: false });
     }
     const tParked = data.parkedTrucks || [];
     const NT = tMoving.length + tParked.length;
@@ -194,7 +196,8 @@
     tMoving.forEach((c) => { c.box = { type: 'box', label: 'caminhão' }; dynamic.push(c.box); c.x = c.z = 0; c.v = c.speed; c.y = 1.2; Sfx.source('truck', c); });
 
     /* ================= pessoas ================= */
-    const walkers = data.walkers;
+    // no celular, menos gente; ficam sempre os de lugar fixo (balanço, gangorra...), quem leva cachorro e o corredor das missões
+    const walkers = U.thin(data.walkers, U.crowd, (w) => w.kind === 'fixed' || w.jogger || w.dog || w.pair || w.keep);
     const NP = walkers.length;
     const torsoGeo = new THREE.SphereGeometry(1, 14, 10);
     const headGeo = new THREE.SphereGeometry(0.115, 14, 10);
@@ -239,7 +242,7 @@
       }
     }));
     const pa = data.farm.pasture;
-    const NCOW = 12;
+    const NCOW = U.phone ? Math.max(4, Math.round(12 * U.crowd)) : 12;
     const cowMat = new THREE.MeshLambertMaterial({ map: cowTex });
     const cBody = inst(new THREE.SphereGeometry(1, 18, 12), cowMat, NCOW, scene);
     const headG = new Merger();
@@ -274,7 +277,7 @@
 
     /* ================= galinhas ================= */
     const co = data.farm.coop;
-    const NH = 22;
+    const NH = U.phone ? Math.max(6, Math.round(22 * U.crowd)) : 22, NH_IN = Math.round(NH * 16 / 22);
     const hBody = inst(new THREE.SphereGeometry(1, 12, 8), white(), NH, scene);
     const hHead = inst(new THREE.SphereGeometry(0.065, 10, 8), white(), NH, scene);
     const beakG = new THREE.ConeGeometry(0.025, 0.08, 6); beakG.rotateX(-Math.PI / 2);
@@ -289,7 +292,7 @@
     for (let i = 0; i < NH; i++) {
       const col = HEN[Math.floor(R() * HEN.length)];
       hBody.setColorAt(i, C.setHex(col)); hHead.setColorAt(i, C); hTail.setColorAt(i, C);
-      const free = i >= 16; // algumas soltas perto do celeiro
+      const free = i >= NH_IN; // algumas soltas perto do celeiro
       const area = free ? { x0: -104, x1: -88, z0: 86, z1: 104 } : { x0: co.x0 + 1, x1: co.x1 - 1, z0: co.z0 + 1, z1: co.z1 - 1 };
       hens.push({ area, x: area.x0 + R() * (area.x1 - area.x0), z: area.z0 + R() * (area.z1 - area.z0), h: R() * 6.28, t: R() * 2, run: 0, peck: 0, phase: R() * 6 });
     }
@@ -351,11 +354,14 @@
       p.x += rx * p.side; p.z += rz * p.side;
     }
 
+    let booted = false; // a primeira atualização posiciona todos
+    const isFrozen = (x, z) => booted && Lod.frozen(x, z); // além da neblina: parado
     function update(dt, drone) {
       time += dt;
       dr = drone && drone.rotor > 0.05 && drone.state !== 'off' && drone.state !== 'crashed' && drone.pos.y - (drone.groundY || 0) < 5 ? drone : null;
       // carros
       moving.forEach((c, i) => {
+        if (isFrozen(c.x, c.z)) return;
         c.s += c.speed * dt;
         const p = along(c.path, c.s);
         c.h = c.init ? angTo(c.h, p.h, Math.min(1, dt * 7)) : p.h; c.init = true;
@@ -366,6 +372,7 @@
       carBody.instanceMatrix.needsUpdate = carCabin.instanceMatrix.needsUpdate = carRoof.instanceMatrix.needsUpdate = true;
       carWheel.instanceMatrix.needsUpdate = carLights.instanceMatrix.needsUpdate = beams.instanceMatrix.needsUpdate = true;
       tMoving.forEach((c, i) => {
+        if (isFrozen(c.x, c.z)) return;
         c.s += c.speed * dt;
         const p = along(c.path, c.s);
         c.h = c.init ? angTo(c.h, p.h, Math.min(1, dt * 4)) : p.h; c.init = true;
@@ -379,6 +386,8 @@
       // pessoas
       people.forEach((p, i) => {
         const w = p.w;
+        p.frozen = isFrozen(p.x, p.z);
+        if (p.frozen) return;
         p.moving = p.pause <= 0;
         if (p.pause > 0) p.pause -= dt;
         if (w.kind === 'line') {
@@ -427,6 +436,7 @@
       // não entram um no outro: quem segue trajeto guarda o empurrão como desvio de lado
       U.separate(people, 0.32, 0, 1);
       people.forEach((p, i) => {
+        if (p.frozen) { p.x = p.px; p.z = p.pz; return; } // não é empurrado enquanto parado
         if (p.w.kind === 'line' || p.w.kind === 'loop' || p.w.kind === 'circle') {
           const rx = p.nx, rz = p.nz;
           p.side = Math.max(-2.4, Math.min(2.4, p.side + (p.x - p.px) * rx + (p.z - p.pz) * rz));
@@ -461,6 +471,7 @@
 
       // vacas
       cows.forEach((c, i) => {
+        if (isFrozen(c.x, c.z)) return;
         U.unstick(c, { x0: pa.x0 + 3, x1: pa.x1 - 3, z0: pa.z0 + 3, z1: pa.z1 - 3 }, R, 0.9, 0.7);
         c.t -= dt;
         if (scared(c.x, c.z, 64)) { if (c.state !== 'flee') c.fh = headingOf(c.x - dr.pos.x, c.z - dr.pos.z) + (R() - 0.5) * 0.8; c.state = 'flee'; c.t = 2.5 + R() * 2; }
@@ -512,6 +523,7 @@
 
       // galinhas
       hens.forEach((h, i) => {
+        if (isFrozen(h.x, h.z)) return;
         h.t -= dt;
         if (h.scared > 0) h.scared -= dt;
         if (scared(h.x, h.z, 36) && !(h.scared > 0)) { h.scared = 1.5 + R(); h.run = h.scared; h.peck = 0; h.h = headingOf(h.x - dr.pos.x, h.z - dr.pos.z) + (R() - 0.5); h.t = h.run + 0.2; }
@@ -542,7 +554,9 @@
       hBody.instanceMatrix.needsUpdate = hHead.instanceMatrix.needsUpdate = hBeak.instanceMatrix.needsUpdate = true;
       hComb.instanceMatrix.needsUpdate = hTail.instanceMatrix.needsUpdate = hLeg.instanceMatrix.needsUpdate = true;
 
+      booted = true;
       // trator
+      if (isFrozen(tr.x, tr.z)) return;
       tr.s += 2.6 * dt;
       const p = along(tPath, tr.s);
       tr.h = tr.init ? angTo(tr.h, p.h, Math.min(1, dt * 2.5)) : p.h; tr.init = true;

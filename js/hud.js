@@ -183,7 +183,9 @@
     if (toastTimer > 0) { toastTimer -= s.dt; if (toastTimer <= 0) el.toast.style.opacity = 0; }
 
     markers(s);
-    drawRadar(s);
+    // no celular o mapinha redesenha 12 vezes por segundo (desenhar o mapa inteiro a cada quadro pesa no processador)
+    radarAcc += s.dt;
+    if (!U.phone || radarAcc >= 1 / 12) { const dt0 = s.dt; s.dt = radarAcc; drawRadar(s); s.dt = dt0; radarAcc = 0; }
     el.sticks.style.display = s.settings.showSticks ? 'block' : 'none';
     if (s.settings.showSticks) drawSticks(s);
     // ângulo da câmera: aparece ao mexer (como no DJI Fly)
@@ -240,6 +242,7 @@
     } else el.mD.style.display = 'none';
   }
 
+  let radarAcc = 1;
   function drawRadar(s) {
     const g = rg, S = 336, c = S / 2, R = c - 4;
     const d = s.drone, mi = s.world.mapItems;

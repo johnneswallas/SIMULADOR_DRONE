@@ -143,9 +143,21 @@
   let QUAL = 'alto';
   try { const st = JSON.parse(localStorage.getItem('simdrone.settings') || '{}'); if (st.quality) QUAL = st.quality; else if (('ontouchstart' in window) || navigator.maxTouchPoints > 0) QUAL = 'leve'; } catch (e) { /* sem armazenamento */ }
 
+  // celular (app do Android ou navegador do telefone): menos gente e veículos, conforme o gráfico
+  let PHONE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+  try { const f = localStorage.getItem('simdrone.phone'); if (f) PHONE = f === '1'; } catch (e) { /* sem armazenamento */ } // para testar no PC
+  const CROWD = PHONE ? ({ alto: 0.5, medio: 0.4, leve: 0.3 }[QUAL] || 0.4) : 1;
+  /* Fica com uma fração f de uma lista, espalhada (um sim, dois não...), sem esvaziar nenhum grupo.
+     keep(x): os que nunca saem (missões, quem leva cachorro...). */
+  function thin(list, f, keep) {
+    if (f >= 1) return list;
+    let acc = 0.5;
+    return list.filter((x) => { if (keep && keep(x)) return true; acc += f; if (acc >= 1) { acc -= 1; return true; } return false; });
+  }
+
   /* Algo do mapa ocupa este ponto? Para bichos e pessoas não atravessarem paredes, galpões, cercas e cochos.
      Ignora o que é rente ao chão (meio-fio, piso) e plantação. U.staticIndex é montado pelo World. */
-  const BLK = [], BLK2 = [];
+  const BLK = [], BLK2 = [], BP = { x: 0, y: 0, z: 0 };
   function blocked(x, z, y, r) {
     const ix = window.U.staticIndex;
     if (!ix) return false;
@@ -156,7 +168,8 @@
       if (o.type === 'box' && o.maxY < 0.25) continue;
       BLK2.push(o);
     }
-    return !!Sim.collide(BLK2, { x, y, z }, r);
+    BP.x = x; BP.y = y; BP.z = z;
+    return !!Sim.collide(BLK2, BP, r);
   }
 
   /* Afasta quem está perto demais (bichos e pessoas não entram um no outro). list: objetos com x, z, h (rumo).
@@ -220,5 +233,5 @@
     }
   }
 
-  window.U = { rng, canvas, texture, glowTexture, mat, Merger, walls, top, TOD, canopy, blocked, separate, unstick, clearPath, freeTarget, quality: QUAL, staticIndex: null };
+  window.U = { rng, canvas, texture, glowTexture, mat, Merger, walls, top, TOD, canopy, blocked, separate, unstick, clearPath, freeTarget, quality: QUAL, phone: PHONE, crowd: CROWD, thin, staticIndex: null };
 })();
