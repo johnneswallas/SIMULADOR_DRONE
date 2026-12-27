@@ -90,6 +90,7 @@
         });
         ng.computeBoundingSphere();
         const m = new THREE.Mesh(ng, o.material);
+        m.userData.chunkPiece = true;
         m.renderOrder = o.renderOrder; m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow;
         m.matrixAutoUpdate = false; m.updateMatrix();
         o.add(m);
@@ -177,7 +178,7 @@
 
   /* Objetos soltos (veículos, barcos, bancos, placas...): somem quando ficam pequenos demais na tela
      (distância > raio × SIZE_K). Usa as "camadas" do Three (não mexe no visible que o jogo controla). */
-  const SIZE_K = { alto: 700, medio: 380, leve: 220 }[U.quality] || 380, sized = [];
+  const SIZE_K = { alto: 700, medio: 380, leve: 170 }[U.quality] || 380, sized = [];
   function sizeCull(scene, skip) {
     const box = new THREE.Box3(), c = new THREE.Vector3(), s = new THREE.Vector3();
     scene.children.forEach((o) => {
@@ -200,7 +201,7 @@
     for (const e of sized) {
       W.setFromMatrixPosition(e.o.matrixWorld);
       const d = Math.hypot(W.x + e.off.x - x, W.z + e.off.z - z) - e.r, on = d < e.r * SIZE_K * cam.k;
-      if (on !== e.on) { e.on = on; for (const m of e.meshes) m.layers.mask = on ? 1 : 0; }
+      if (on !== e.on) { e.on = on; for (const m of e.meshes) if (!m.userData.batched) m.layers.mask = on ? 1 : 0; }
     }
   }
 

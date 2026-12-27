@@ -277,6 +277,7 @@
       const o = obstacles[i];
       if (o.bx0 !== undefined && (p.x < o.bx0 - rad || p.x > o.bx1 + rad || p.z < o.bz0 - rad || p.z > o.bz1 + rad || p.y > o.by1 + rad)) continue;
       if (o.type === 'floor' || o.type === 'water' || o.type === 'pit') continue; // calçadas: só chão; água: tratada no contato com o chão
+      if (o.type === 'box' && o.minX === undefined) continue; // ainda sem posição (objeto que se mexe, antes da 1ª atualização)
       if (o.type === 'box' && p.y > o.maxY && p.x >= o.minX && p.x <= o.maxX && p.z >= o.minZ && p.z <= o.maxZ) continue; // em cima do telhado = chão
       if (o.type === 'roof' && p.x >= o.x0 && p.x <= o.x1 && p.z >= o.z0 && p.z <= o.z1 && p.y > roofH(o, p.z)) continue; // em cima do telhado = chão
       if (o.flat && p.y > o.y1 && len2(p.x - o.x, p.z - o.z) <= o.r1) continue; // topo redondo plano = chão

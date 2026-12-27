@@ -34,7 +34,7 @@
   const QUAL = U.quality;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: QUAL === 'alto' });
   renderer.setPixelRatio(QUAL === 'alto' ? Math.min(2, window.devicePixelRatio || 1) : QUAL === 'medio' ? 1 : 0.8);
-  const FAR = QUAL === 'alto' ? 4000 : QUAL === 'medio' ? 2500 : 1500, FOGK = QUAL === 'alto' ? 1 : QUAL === 'medio' ? 0.8 : 0.55;
+  const FAR = QUAL === 'alto' ? 4000 : QUAL === 'medio' ? 2500 : 1500, FOGK = QUAL === 'alto' ? 1 : QUAL === 'medio' ? 0.8 : 0.38;
   const SKY_R = Math.min(2600, FAR * 0.85), SK = SKY_R / 2600;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xa9cbe6);
@@ -98,7 +98,9 @@
   window.addEventListener('resize', resize);
   resize();
 
+  const preWorld = new Set(scene.children);
   const world = World.build(scene);
+  Batch.init(scene, scene.children.filter((o) => !preWorld.has(o))); // peças fixas do mapa viram lotes (menos chamadas de desenho)
   Lod.splitStatic(scene, [sky, world.groundMesh]); // malhas fixas grandes em pedaços de 200 m (só desenha o que está na tela e perto)
   Lod.sizeCull(scene, [sky, world.groundMesh]); // objetos pequenos somem quando ficam minúsculos na tela
   Exercises.init(scene, world);
@@ -770,7 +772,8 @@
     while (poses.length > 2 && now - poses[0].t > 1000) poses.shift();
     updateVisuals(dt);
     placeCamera(dt, false);
-    Lod.update(camera, view === 'fpv' ? zoom : 1, scene.fog.far + 50, view !== 'pilot'); // perto detalhado, longe simplificado
+    Lod.update(camera, view === 'fpv' ? zoom : 1, scene.fog.far + 50, view !== 'pilot');
+    Batch.update(dt); // perto detalhado, longe simplificado
     // o piloto (boneco) e, na visão do piloto, as mãos com o controle
     pilotFig.update(dt, world.pilot, drone.pos, view !== 'pilot');
     pilotFig.hands.visible = view === 'pilot' && settings.hands && started && !paused;

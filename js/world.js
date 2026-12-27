@@ -318,7 +318,7 @@
     }
 
     // luz da torre pisca; brilho à noite
-    let blink = 0, slowPark = 0, slowWar = 0;
+    let blink = 0, slowPark = 1, slowWar = 1; // 1: atualiza já no primeiro quadro (posiciona barcos e veículos)
     const PARK_A = { x0: -1260, x1: -360, z0: -600, z1: -80 };
     TOD.on(() => { tGlow.visible = TOD.mode !== 'day'; });
     function update(dt, env, drone, paused) {
@@ -330,11 +330,13 @@
       farm2.update(dt, dr, gw);
       const t2 = performance.now();
       // parque e guerra longe do drone e da câmera: atualizam 5 vezes por segundo (ninguém vê o passo maior)
-      const nearA = (A) => [Lod.cam, dr && dr.pos].some((p) => p && p.x > A.x0 - 350 && p.x < A.x1 + 350 && p.z > A.z0 - 350 && p.z < A.z1 + 350);
+      const nearA = (A) => [Lod.cam, dr && dr.pos].some((p) => p && p.x > A.x0 - 150 && p.x < A.x1 + 150 && p.z > A.z0 - 150 && p.z < A.z1 + 150);
       slowPark += dt; slowWar += dt;
-      if (nearA(PARK_A) || slowPark >= 0.2) { park.update(Math.min(slowPark, 0.25), dr); slowPark = 0; }
+      // (em passos de no máximo 0,1 s: passos maiores fazem skatistas e veículos saírem do trajeto)
+      const steps = (f, acc) => { const n = Math.min(3, Math.ceil(acc / 0.1 - 1e-6)); for (let k = 0; k < n; k++) f(Math.min(0.1, acc / n)); };
+      if (nearA(PARK_A) || slowPark >= 0.2) { steps((h) => park.update(h, dr), slowPark); slowPark = 0; }
       const t3 = performance.now();
-      if (nearA(War.AREA) || slowWar >= 0.2) { war.update(Math.min(slowWar, 0.25), dr); slowWar = 0; }
+      if (nearA(War.AREA) || slowWar >= 0.2) { steps((h) => war.update(h, dr), slowWar); slowWar = 0; }
       const t4 = performance.now();
       T.life += t1 - t0; T.farm2 += t2 - t1; T.park += t3 - t2; T.war += t4 - t3; T.n++;
       lastDrone = dr;

@@ -12,6 +12,7 @@
     M.multiplyMatrices(base, local);
     mesh.setMatrixAt(i, M);
   }
+  const ZERO4 = new THREE.Matrix4().makeScale(0, 0, 0);
   function inst(geo, material, n, scene) {
     const m = new THREE.InstancedMesh(geo, material, Math.max(1, n));
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -433,6 +434,12 @@
         if (p.moving) p.phase += p.speed * dt * 5.5;
         const sw = p.moving ? Math.sin(p.phase) * 0.55 : 0;
         if (p.w.kind === 'fixed') { p.x = p.w.cur.x; p.z = p.w.cur.z; } // não é empurrado
+        if (Lod.far(p.x, p.z)) { // longe demais para ver: não calcula braços e pernas (só a colisão)
+          if (!p.hid) { p.hid = true; [[pTorso, i], [pHead, i], [pHair, i], [pLeg, i * 2], [pLeg, i * 2 + 1], [pArm, i * 2], [pArm, i * 2 + 1]].forEach(([m, j]) => m.setMatrixAt(j, ZERO4)); }
+          p.obs.x = p.x; p.obs.z = p.z; p.obs.y0 = Math.max(0, p.y); p.obs.y1 = p.obs.y0 + (p.pose === 'sit' ? 1.05 : 1.75) * p.k; Sim.addBounds(p.obs);
+          return;
+        }
+        p.hid = false;
         if (p.pose === 'sit') { // sentado: quadril quase no chão (ou no assento), pernas para a frente
           setBase(p.x, p.y - 0.72 * p.k, p.z, p.h, p.k);
           part(pTorso, i, 0, 1.16, 0, 0, 0.2, 0.33, 0.13);
