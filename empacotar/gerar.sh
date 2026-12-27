@@ -25,7 +25,8 @@ fi
 
 if [ "$QUAL" = "tudo" ] || [ "$QUAL" = "apk" ]; then
   echo "== App do Android =="
-  SDK=/c/Users/john/AndroidBuild
+  # ferramentas: JDK em jdk/, build-tools em bt/, plataforma em pf/ (ANDROID_BUILD ou a pasta do usuário)
+  SDK="${ANDROID_BUILD:-}"; for d in "$HOME/AndroidBuild" /c/Users/john/AndroidBuild; do [ -z "$SDK" ] && [ -d "$d" ] && SDK="$d"; done
   export JAVA_HOME="$(ls -d "$SDK"/jdk/jdk-* | head -1)"
   export PATH="$JAVA_HOME/bin:$PATH"
   BT="$(ls -d "$SDK"/bt/android-* | head -1)"
@@ -36,7 +37,7 @@ if [ "$QUAL" = "tudo" ] || [ "$QUAL" = "apk" ]; then
   cp ../icon.png res/drawable-nodpi/icon.png
   "$BT/aapt2" compile --dir res -o build/res.zip
   "$BT/aapt2" link -o build/base.apk -I "$PF" --manifest AndroidManifest.xml build/res.zip --java build/gen -A build/assets \
-    --min-sdk-version 24 --target-sdk-version 36 --version-code 6 --version-name 6.0
+    --min-sdk-version 24 --target-sdk-version 36 --version-code 7 --version-name 7.0
   javac -nowarn -Xlint:-options -source 8 -target 8 -bootclasspath "$PF" -d build/classes \
     build/gen/br/john/simuladordrone/R.java src/br/john/simuladordrone/MainActivity.java
   java -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 --release --min-api 24 --lib "$PF" --output build build/classes/br/john/simuladordrone/*.class
