@@ -573,6 +573,7 @@
     fireBays.forEach((b, k) => { if (k % 2 && R() > QL) return; const fx = HOLE.x0 + ci(b.x) * C + C / 2; SK({ x: fx, z: b.z + (R() - 0.5) * 2, y: -TD + 0.75, pose: 'stand', h: -Math.PI / 2, crate: true }); });
     bays.filter((b, k) => k % 5 === 2).forEach((b) => SK({ x: b.dir === 'z' ? HOLE.x0 + ci(b.x) * C + C / 2 : b.x, z: b.dir === 'z' ? b.z : HOLE.z0 + cj(b.z) * C + C / 2, y: -TD, pose: 'stand', h: b.dir === 'z' ? 0 : Math.PI / 2, patrol: b.dir === 'z' ? { ax: 0, az: -4, bx: 0, bz: 4 } : { ax: -4, az: 0, bx: 4, bz: 0 } }));
     mgNests.forEach(([x, z]) => SK({ x, z, y: 0, pose: 'aim', h: -Math.PI / 2, weapon: 'mg' }));
+    // ~1 em cada 4 soldados de fuzil leva espingarda calibre 12 (antidrone de perto)
     roomSoldiers.forEach((s) => SK(Object.assign({ inside: !s.tower && !s.slit && !s.city }, s)));
     pillboxes.forEach(([px, pz]) => SK({ x: px + 3.4, z: pz + (R() - 0.5) * 3, pose: 'stand', h: Math.PI / 2 }));
     aas.forEach((a) => { SK({ x: a.x + 0.9, z: a.z + 0.4, y: 0.45, pose: 'sit', h: a.yaw, crew: a }); SK({ x: a.x - 0.9, z: a.z + 0.4, y: 0.45, pose: 'sit', h: a.yaw, crew: a }); });
@@ -602,6 +603,8 @@
       else if (Math.abs(d + y) > 0.3) return false;               // no fundo: só onde a profundidade é a mesma
       return !U.blocked(x, z, y + 1.0, 0.3);
     };
+    // ~1 em cada 4 soldados de fuzil leva espingarda calibre 12 (antidrone de perto)
+    let nr = 0; soldiers.forEach((s) => { if (s.weapon === 'rifle' && (nr++ % 4) === 1) s.weapon = 'shotgun'; });
     const combat = makeCombat(scene, { soldiers, aas, vehicles, army, walkable });
     const inSafe = (x, z, y) => SAFE.some((s) => Math.abs(x - s.x) < 9 && Math.abs(z - s.z) < 9 && (y == null || y < 6));
     // bloqueadores de sinal (REB): no bunker de comando, num mastro e nos tanques com grade. Só com hostilidade.
@@ -979,6 +982,19 @@
   function makeCombat(scene, W) {
     const { soldiers, aas, vehicles, army, walkable } = W;
     const MAXB = 400;
+    /* Armas (alcance e precisão realistas contra um drone pequeno):
+       - fuzil: alcança longe (atira até ~350 m), mas a chance cai muito com a distância (o drone vira um ponto);
+       - metralhadora: rajadas, atira até ~600 m, dispersão maior;
+       - calibre 12: só de perto (~45 m), mas solta 9 chumbos num leque: perto, acerta muito mais;
+         os chumbos perdem velocidade rápido e somem;
+       - antiaérea (abaixo): até ~1500 m, com a dispersão crescendo com a distância.
+       see: até onde avista e avisa os outros; fire: até onde vale atirar; base: dispersão da arma (rad);
+       far: quanto a pontaria piora por metro (difícil ver e acompanhar o drone longe). */
+    const WPN = {
+      rifle: { see: 450, fire: 350, vel: 800, base: 0.010, far: 0.00011, burst: [2, 5], cool: [0.12, 0.42], flash: 0.5 },
+      mg: { see: 700, fire: 600, vel: 830, base: 0.012, far: 0.00009, burst: [8, 16], cool: [0.092, 0.092], flash: 0.7 },
+      shotgun: { see: 200, fire: 45, vel: 400, base: 0.008, far: 0.0002, burst: [1, 3], cool: [0.55, 0.9], flash: 0.6, pellets: 9, spread: 0.012, drag: 3.2, life: 0.55 },
+    };
     const bullets = [];
     // traçantes
     const trG = new THREE.BoxGeometry(1, 1, 1);
@@ -1019,6 +1035,7 @@
       const vx = dx + px * n1 - dx * dy * n2, vy = dy + (1 - dy * dy) * n2, vz = dz + pz * n1 - dz * dy * n2;
       const vl = Math.hypot(vx, vy, vz);
       bullets.push({ x: sx, y: sy, z: sz, vx: vx / vl * vel, vy: vy / vl * vel, vz: vz / vl * vel, t: 0, tracer, kind, cracked: false });
+      return bullets[bullets.length - 1];
     }
     function gauss() { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
 
@@ -1029,6 +1046,13 @@
     function hitDrone(d, kind) {
       d.hits = (d.hits || 0) + 1;
       if (kind === 'aa') { d.kill = 'Derrubado pela antiaérea'; return; }
+      if (kind === 'pellet') { // chumbo de calibre 12: cada um faz pouco estrago, mas vêm vários
+        if (Math.random() < 0.22) { d.kill = 'Derrubado: chumbo de calibre 12 na hélice/motor'; return; }
+        d.dmg = Math.min(1, (d.dmg || 0) + 0.18);
+        if (d.dmg >= 0.85) d.kill = 'Derrubado: drone crivado de chumbo';
+        else if (!d.pelletT || performance.now() - d.pelletT > 1500) { d.pelletT = performance.now(); HUD.toast('Chumbo de espingarda na carcaça: perdeu força', 2); }
+        return;
+      }
       const r = Math.random();
       if (r < 0.45) d.kill = 'Derrubado: tiro na hélice/motor';
       else if (r < 0.6) d.kill = 'Derrubado: tiro na bateria';
@@ -1070,8 +1094,8 @@
         if (s.heard > 0) s.heard -= dt;
         let dist = 1e9;
         if (T) dist = Math.hypot(T.x - s.x, T.y - (s.y + 1.5), T.z - s.z);
-        const range = s.weapon === 'mg' ? 500 : 320;   // até aqui avista e alerta os outros
-        const fireRange = s.weapon === 'mg' ? 400 : 110; // fuzil contra drone pequeno só vale a pena perto
+        const W = WPN[s.weapon] || WPN.rifle;
+        const range = W.see, fireRange = W.fire;
         if (engage && dist < range && (!s.inside || dist < 14)) {
           s.losT -= dt;
           if (s.losT <= 0 && budget > 0) { budget--; s.los = los(s.x, s.y + 1.5, s.z, T.x, T.y, T.z); s.losT = 0.35 + Math.random() * 0.3; }
@@ -1089,19 +1113,22 @@
           s.track += dt;
           if (s.los) {
             s.t -= dt;
-            if (s.st === 'aim' && s.t <= 0 && s.shooter && dist < fireRange) { s.st = 'fire'; s.burst = s.weapon === 'mg' ? 8 + Math.floor(Math.random() * 8) : 2 + Math.floor(Math.random() * 4); s.cool = 0; }
+            if (s.st === 'aim' && s.t <= 0 && s.shooter && dist < fireRange) { s.st = 'fire'; s.burst = W.burst[0] + Math.floor(Math.random() * (W.burst[1] - W.burst[0] + 1)); s.cool = 0; }
             if (s.st === 'fire') {
               s.cool -= dt;
               if (s.cool <= 0 && s.burst > 0) {
-                s.burst--; s.cool = s.weapon === 'mg' ? 0.092 : 0.12 + Math.random() * 0.3;
+                s.burst--; s.cool = W.cool[0] + Math.random() * (W.cool[1] - W.cool[0]);
                 // mira: posição estimada + avanço (com erro); dispersão cai conforme acompanha
-                const tof = dist / 820, lead = s.lead * s.skill;
+                const tof = dist / W.vel, lead = s.lead * s.skill;
                 const ax = est.x + est.vx * tof * lead, ay = est.y + est.vy * tof * lead, az = est.z + est.vz * tof * lead;
                 // fuzil para cima, sob estresse: ~10 mrad; metralhadora em rajada ~12 mrad; melhora acompanhando
-                const sig = (s.weapon === 'mg' ? 0.012 : 0.010) / s.skill + 0.025 / (1 + s.track * 0.3) + dist * 0.00006; // longe: mal dá para ver o drone
+                const sig = W.base / s.skill + 0.025 / (1 + s.track * 0.3) + dist * W.far; // longe: mal dá para ver o drone
                 const mx = s.x + Math.sin(s.h) * 0.6, my = s.y + 1.45, mz = s.z - Math.cos(s.h) * 0.6;
-                fire(mx, my, mz, ax, ay, az, 830, sig, s.weapon === 'mg' && s.burst % 4 === 0, 'rifle');
-                flash(mx + Math.sin(s.h) * 0.4, my + Math.sin(s.aimP) * 0.4, mz - Math.cos(s.h) * 0.4, s.weapon === 'mg' ? 0.7 : 0.5);
+                if (W.pellets) { // calibre 12: erro de mira no centro do leque + espalhamento de cada chumbo
+                  const e = dist * sig, cx = ax + gauss() * e, cy = ay + gauss() * e, cz = az + gauss() * e;
+                  for (let q = 0; q < W.pellets; q++) { const b = fire(mx, my, mz, cx, cy, cz, W.vel, W.spread, false, 'pellet'); if (b) { b.drag = W.drag; b.life = W.life; } }
+                } else fire(mx, my, mz, ax, ay, az, W.vel, sig, s.weapon === 'mg' && s.burst % 4 === 0, 'rifle');
+                flash(mx + Math.sin(s.h) * 0.4, my + Math.sin(s.aimP) * 0.4, mz - Math.cos(s.h) * 0.4, W.flash);
                 Sfx.rifle(mx, my, mz);
               }
               if (s.burst <= 0 && s.cool <= 0) { s.st = 'aim'; s.t = 1.5 + Math.random() * 2.5; }
@@ -1126,7 +1153,7 @@
         if (engage && T) {
           dist = Math.hypot(T.x - a.x, T.y - 1.4, T.z - a.z);
           const agl = dr.pos.y - (dr.groundY || 0);
-          if (dist < 1100 && agl > 4) {
+          if (dist < 1500 && agl > 4) {
             a.losT = (a.losT || 0) - dt;
             if (a.losT <= 0 && budget > 0) { budget--; a.los = los(a.x, 1.6, a.z, T.x, T.y, T.z); a.losT = 0.4; }
             can = a.los;
@@ -1158,7 +1185,7 @@
             const mx = a.x + fx * 3.4 + Math.cos(a.yaw) * side, my = 1.4 + fy * 3.4, mz = a.z + fz * 3.4 + Math.sin(a.yaw) * side;
             const ax = a.aim.x + fx * 0, ay = a.aim.y, az = a.aim.z;
             // dispersão da arma ~4 mrad + erro de rastreio manual (cai de ~14 para ~6 mrad acompanhando)
-            fire(mx, my, mz, ax, ay, az, 970, 0.004 + 0.006 + 0.008 / (1 + a.seen * 0.3) + a.err * 0.3, true, 'aa');
+            fire(mx, my, mz, ax, ay, az, 970, 0.004 + 0.006 + 0.008 / (1 + a.seen * 0.3) + a.err * 0.3 + dist * 0.000012, true, 'aa'); // longe: pior
             flash(mx, my, mz, 1.3);
             if (side > 0) Sfx.cannon(mx, my, mz);
           }
@@ -1170,6 +1197,7 @@
       for (let k = bullets.length - 1; k >= 0; k--) {
         const b = bullets[k];
         const ox = b.x, oy = b.y, oz = b.z;
+        if (b.drag) { const kd = Math.exp(-b.drag * dt); b.vx *= kd; b.vy *= kd; b.vz *= kd; } // chumbo perde velocidade rápido
         b.vy -= g * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.t += dt;
         // passou perto do drone? (aproximação mais curta no trecho deste quadro)
         if (dr && dr.state !== 'crashed') {
@@ -1177,7 +1205,7 @@
           if (c.d < HIT_R) { hitDrone(dr, b.kind); Sfx.clang(dr.pos.x, dr.pos.y, dr.pos.z); bullets.splice(k, 1); continue; }
         }
         if (L && !b.cracked) { const c = closest(ox, oy, oz, b.x, b.y, b.z, L.x, L.y, L.z); if (c.d < 6) { b.cracked = true; Sfx.crack(c.x, c.y, c.z); } }
-        if (b.y < -0.2 || b.t > 4) {
+        if (b.y < -0.2 || b.t > (b.life || 4)) {
           if (b.y < 0.5 && L && Math.hypot(b.x - L.x, b.z - L.z) < 150 && window.Dust) Dust.emit(b.x, 0.1, b.z, 3, { size: 0.3, grow: 1.5, spread: 0.2, up: 1.5, life: 0.8, alpha: 0.4, color: 0x7a6a4a });
           bullets.splice(k, 1); continue;
         }

@@ -371,6 +371,9 @@
     snapCamera();
   }
   function startExercise(t) {
+    // celular com mapas separados: missão que é do outro mapa abre o outro mapa
+    if (window.Missions && U.map === 'city' && Missions.isWar(t)) { switchMap('war'); return; }
+    if (window.Missions && U.map === 'war' && t !== 'free' && !Missions.isWar(t)) { switchMap('city'); return; }
     // missões dos drones de trabalho: já troca para o drone certo
     const need = window.Missions && Missions.MODEL[t];
     if (window.Missions) Missions.fresh();

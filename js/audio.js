@@ -102,8 +102,11 @@
   }
   // o navegador só deixa tocar som depois de um toque/clique/tecla
   ['pointerdown', 'keydown', 'touchstart', 'click'].forEach((ev) => window.addEventListener(ev, init, { passive: true }));
+  // celular: ao voltar do segundo plano (ou depois de uma ligação) o som fica parado até ser retomado
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ac && ac.state !== 'running') ac.resume().catch(() => {}); });
 
-  const set = (param, v, tau) => { param.setTargetAtTime(v, ac.currentTime, tau || 0.05); };
+  // valor inválido (NaN/infinito) é ignorado: antes quebrava o som inteiro ("setTargetAtTime" no celular)
+  const set = (param, v, tau) => { if (!isFinite(v)) { st.bad = (st.bad || 0) + 1; return; } param.setTargetAtTime(v, ac.currentTime, tau || 0.05); };
 
   /*
     s: { drone, listener {x,y,z}, camera (THREE), settings, paused, model (Sim.MODELS[...]), alarm: 'crit'|'lost'|'warn'|null, dt }
@@ -111,6 +114,9 @@
   */
   function update(s) {
     if (!ready) return;
+    try { update0(s); } catch (e) { st.bad = (st.bad || 0) + 1; } // erro no som nunca para o jogo
+  }
+  function update0(s) {
     const S = s.settings, d = s.drone, dt = s.dt;
     st.lastS = S;
     const on = S.sound !== 'off' && !s.paused;
@@ -142,7 +148,8 @@
       dp = ux * fx + uz * fz; dr = ux * fz * -1 + uz * fx; // inclinando para frente / para o lado
       dy = (d.yawRate - st.prevYaw) / dt;
     }
-    st.prevUp = { x: d.up.x, z: d.up.z }; st.prevYaw = d.yawRate;
+    if (!isFinite(dp)) dp = 0; if (!isFinite(dr)) dr = 0; if (!isFinite(dy)) dy = 0;
+    st.prevUp = d.up && isFinite(d.up.x) ? { x: d.up.x, z: d.up.z } : null; st.prevYaw = isFinite(d.yawRate) ? d.yawRate : 0;
     const k = (v) => Math.max(-0.18, Math.min(0.18, v));
     // FE, FD, TE, TD
     const sp = [[-1, 1, 1], [-1, -1, -1], [1, 1, -1], [1, -1, 1]];
@@ -150,6 +157,7 @@
       const want = base * (1 + k(0.35 * dp * sp[i][0]) + k(0.35 * dr * sp[i][1]) + k(0.12 * dy * sp[i][2]));
       const tau = want > st.rpm[i] ? 0.12 : (motorsOn ? 0.35 : 0.1); // gira rápido, desacelera mais devagar
       st.rpm[i] += (want - st.rpm[i]) * Math.min(1, dt / tau);
+      if (!isFinite(st.rpm[i])) st.rpm[i] = 0; // nunca fica preso num valor inválido
     }
     const avg = (st.rpm[0] + st.rpm[1] + st.rpm[2] + st.rpm[3]) / 4;
 
@@ -164,6 +172,7 @@
       dop = 343 / (343 + Math.max(-60, Math.min(60, vr)));
     }
     st.dop += (dop - st.dop) * Math.min(1, dt / 0.1);
+    if (!isFinite(st.dop)) st.dop = 1;
     const f0 = (s.model && s.model.hz) || 220;
     if (loopSrc) set(loopSrc.playbackRate, Math.max(0.1, f0 * avg * st.dop / LOOP_F), 0.03);
     for (let i = 0; i < motors.length; i++) {
@@ -262,5 +271,5 @@
   window.Sound = { init, update, beep, crash, powerOn, shutter, get ready() { return ready; },
     ctx: () => (ready ? { ac, world } : null), lastSettings: () => st.lastS,
     _test: () => (ready ? { ac, master, final: finalOut || master } : null),
-    debug: () => (ready ? { f: motors[0] ? motors[0].o1.frequency.value : loopSrc.playbackRate.value * LOOP_F, g: bus.gain.value, m: master.gain.value, lp: lp.frequency.value, state: ac.state } : null) };
+    debug: () => (ready ? { f: motors[0] ? motors[0].o1.frequency.value : loopSrc.playbackRate.value * LOOP_F, g: bus.gain.value, m: master.gain.value, lp: lp.frequency.value, state: ac.state, bad: st.bad || 0 } : null) };
 })();

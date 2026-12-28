@@ -88,7 +88,7 @@
     return v;
   }
   function free(v) { if (v.src) v.src.voice = null; v.src = null; v.gain.gain.setTargetAtTime(0, ac.currentTime, 0.15); }
-  const set = (p, val, tau) => p.setTargetAtTime(val, ac.currentTime, tau || 0.06);
+  const set = (p, val, tau) => { if (isFinite(val)) p.setTargetAtTime(val, ac.currentTime, tau || 0.06); }; // valor inválido: ignora
 
   // rpm de quem anda: sobe na marcha, cai ao trocar
   function rpmOf(s, dt) {
@@ -109,7 +109,9 @@
   }
 
   /* s: { listener, camera, settings, paused, dt, drone } */
-  function update(s) {
+  let bad = 0;
+  function update(s) { try { update0(s); } catch (e) { bad++; } } // erro num som do mundo nunca para o jogo
+  function update0(s) {
     if (!setup()) return;
     const S = s.settings, on = S.sound !== 'off' && !s.paused;
     if (!on) { voices.forEach((v) => { if (v.src) free(v); }); return; }
