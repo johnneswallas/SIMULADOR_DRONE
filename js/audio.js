@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   let ac = null, master, world, bus, lp, pan, noiseG, noiseF, whineG, motors = [], ready = false;
-  let out, spkIn, loopSrc = null;
+  let out, spkIn, loopSrc = null, finalOut = null;
   const LOOP_F = 200; // rotação de referência do laço gravado (Hz)
   /* laço de 1 s com os 4 motores (199, 200, 201 e 202 Hz: o leve "batimento" entre eles fecha certinho em 1 s).
      Cada motor: dente de serra (harmônicos até ~6 kHz), 2º e 3º harmônicos reforçados e o chiado do 4º (ESC). */
@@ -12,10 +12,14 @@
     const parts = [];
     for (let m = 0; m < 4; m++) {
       const f = LOOP_F - 1 + m;
-      for (let k = 1; k * f < 6000; k++) {
-        let a = 0.07 * (2 / Math.PI) / k; // dente de serra
-        if (k === 2) a += 0.1; if (k === 3) a += 0.07; if (k === 4) a += 0.075;
-        const hf = k * f; if (hf > 2500) a /= 1 + Math.pow((hf - 2500) / 1200, 2); // agudo áspero mais baixo: alto-falante pequeno distorce
+      /* Alto-falante de celular não toca o zumbido de 200 Hz: o "som de drone" que se ouve nele são os
+         harmônicos de 400 a ~2000 Hz. Nada acima de 3,2 kHz no laço: tocado mais rápido (rotação alta)
+         não passa de ~5 kHz e não fica áspero nem "serrilhado". */
+      for (let k = 1; k * f < 3200; k++) {
+        const hf = k * f;
+        let a = k === 1 ? 0.03 : 0.07 / Math.pow(k, 0.8);   // fundamental baixa: o alto-falante só distorceria
+        if (k === 2) a += 0.05; if (k === 3) a += 0.04; if (k === 4) a += 0.03;
+        if (hf > 2000) a *= Math.pow(1 - (hf - 2000) / 1200, 2); // some suave até 3,2 kHz
         parts.push([2 * Math.PI * k * f / sr, a, m * 1.7 + k * 0.9]);
       }
     }
@@ -34,9 +38,23 @@
     if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C) return;
-    try { ac = new C(); } catch (e) { return; }
-    master = ac.createGain(); master.gain.value = 0; master.connect(ac.destination);
-    world = ac.createGain(); world.gain.value = 0; world.connect(ac.destination); // sons do mundo (js/sfx.js)
+    // celular: área de som maior ("playback"): com o processador ocupado o som não falha nem estala
+    try { ac = U.phone ? new C({ latencyHint: 'playback' }) : new C(); } catch (e) { try { ac = new C(); } catch (e2) { return; } }
+    /* Saída do celular (como jogos de celular): TODO som passa por um corte de grave (o alto-falante pequeno
+       não toca abaixo de ~200 Hz e estoura tentando: explosão, batida, motor) e por um limitador suave
+       (curva arredondada, sem o "bombeado" do compressor). No PC vai direto, como sempre. */
+    let dest = ac.destination; finalOut = null;
+    if (U.phone) {
+      const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 200; hp.Q.value = 0.6;
+      const pre = ac.createGain(); pre.gain.value = 0.9;
+      const sh = ac.createWaveShaper(), N = 2048, cv = new Float32Array(N);
+      for (let i = 0; i < N; i++) { const x = (i / (N - 1)) * 2 - 1; cv[i] = Math.tanh(1.6 * x) / Math.tanh(1.6); }
+      sh.curve = cv; sh.oversample = '2x';
+      hp.connect(pre); pre.connect(sh); sh.connect(ac.destination); finalOut = sh;
+      dest = hp;
+    }
+    master = ac.createGain(); master.gain.value = 0; master.connect(dest);
+    world = ac.createGain(); world.gain.value = 0; world.connect(dest); // sons do mundo (js/sfx.js)
     pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
     lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6000; lp.Q.value = 0.5;
     if (pan) { lp.connect(pan); pan.connect(master); } else lp.connect(master);
@@ -44,13 +62,9 @@
     /* Alto-falante de celular quase não toca abaixo de ~300–400 Hz (o zumbido do motor fica entre 100 e 240 Hz):
        corta o grave que só distorce, comprime e aumenta. Só entra no caminho quando ligado (no PC o som não muda). */
     spkIn = ac.createBiquadFilter(); spkIn.type = 'highpass'; spkIn.frequency.value = 320; spkIn.Q.value = 0.7;
-    const comp = ac.createDynamicsCompressor();
-    comp.threshold.value = -24; comp.knee.value = 10; comp.ratio.value = 3; comp.attack.value = 0.004; comp.release.value = 0.2;
-    const makeup = ac.createGain(); makeup.gain.value = 0.8; // era 2: saía ~4× mais forte que no PC e o alto-falante estourava
-    // limitador: segura os picos (decolagem perto do piloto, batida)
-    const lim = ac.createDynamicsCompressor();
-    lim.threshold.value = -9; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12;
-    spkIn.connect(comp); comp.connect(makeup); makeup.connect(lim); lim.connect(master);
+    // sem compressor (no celular ele "bombeava" e distorcia): só o corte de grave e um pouco de ganho
+    const makeup = ac.createGain(); makeup.gain.value = 0.7;
+    spkIn.connect(makeup); makeup.connect(master);
     bus = ac.createGain(); bus.gain.value = 0; bus.connect(lp);
     /* Celular: em vez de 16 osciladores ao vivo (pesado para o celular: o som falha e chia), o zumbido dos
        4 motores é gerado uma vez num laço de 1 s e tocado em repetição; a rotação muda a velocidade do laço. */
@@ -161,7 +175,7 @@
     // mais empuxo = mais alto; parado ligado ainda é bem audível (o drone real é barulhento já na marcha lenta)
     const loud = Math.min(1.3, Math.max(avg * avg, motorsOn ? 0.42 * ease : 0));
     set(bus.gain, avg > 0.05 ? loud * near : 0, 0.05);
-    set(noiseG.gain, avg > 0.05 ? Math.max(0.22 * avg * avg * avg, motorsOn ? 0.05 * ease : 0) * near * (st.spk ? 1.2 : 1) : 0, 0.05);
+    set(noiseG.gain, avg > 0.05 ? Math.max(0.22 * avg * avg * avg, motorsOn ? 0.05 * ease : 0) * near * (st.spk ? 0.9 : 1) : 0, 0.05);
     set(noiseF.frequency, (st.spk ? 900 : 500) + 900 * avg, 0.05);
     set(lp.frequency, real ? Math.max(500, 9000 / (1 + dist / 25)) : 7000, 0.1); // de longe só chega o grave
     if (pan) {
@@ -247,6 +261,6 @@
 
   window.Sound = { init, update, beep, crash, powerOn, shutter, get ready() { return ready; },
     ctx: () => (ready ? { ac, world } : null), lastSettings: () => st.lastS,
-    _test: () => (ready ? { ac, master } : null),
+    _test: () => (ready ? { ac, master, final: finalOut || master } : null),
     debug: () => (ready ? { f: motors[0] ? motors[0].o1.frequency.value : loopSrc.playbackRate.value * LOOP_F, g: bus.gain.value, m: master.gain.value, lp: lp.frequency.value, state: ac.state } : null) };
 })();
