@@ -5,7 +5,10 @@
    - A cada 0,25 s confere as peças: se uma se mexer, sumir ou mudar de cor (porta, explosão, luz que acende),
      ela sai do lote e volta a ser desenhada sozinha. */
 (function () {
-  const MAX_TRI = 4000, CELL = 200, T_SNAP = 1.5, T_BUILD = 4.5;
+  /* Celular: também junta os pedaços das malhas grandes e o que estava escondido pela distância na hora de
+     olhar (antes só entrava o que estava visível perto da base). Essas peças deixam de ser escondidas uma a
+     uma pela distância: quem some com a distância passa a ser o lote inteiro (por região de 200 m). */
+  const PH = U.phone, MAX_TRI = PH ? 20000 : 4000, CELL = PH ? 400 : 200, T_SNAP = 1.5, T_BUILD = 4.5;
   let scene = null, roots = null, t = 0, t0 = 0, cands = null, built = false, nextCheck = 0;
   const members = [], batches = new Set(), stats = {};
 
@@ -22,7 +25,7 @@
   }
   function shown(o) { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; }
   function eligible(o) {
-    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.userData.noBatch || o.userData.chunkPiece) return false;
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.userData.noBatch || (o.userData.chunkPiece && !PH)) return false;
     const m = o.material;
     if (!m || Array.isArray(m) || m.transparent || o.renderOrder || !/^Mesh(Lambert|Basic|Phong|Standard)Material$/.test(m.type)) return false;
     if (m.onBeforeCompile && m.onBeforeCompile.toString().length > 40) return false; // shader alterado
@@ -36,25 +39,47 @@
   /* roots: objetos do mapa (o drone, o piloto e o céu ficam de fora) */
   function init(sc, rootList) { scene = sc; roots = rootList; }
 
+  // celular: as peças escondidas só pela distância (Lod.chunks) contam como visíveis enquanto se olha
+  let chunkOf = null;
+  function unhideChunks(fn) {
+    if (!PH) return fn();
+    chunkOf = new Map();
+    const saved = [];
+    for (const ch of Lod.chunks) if (!ch.batch) { chunkOf.set(ch.m, ch); saved.push([ch.m, ch.m.visible]); ch.m.visible = true; }
+    const r = fn();
+    saved.forEach(([m, v]) => { if (chunkOf.has(m)) m.visible = v; }); // as que entraram num lote ficam visíveis (o lote é que some)
+    return r;
+  }
   function snapshot() {
     cands = [];
-    roots.forEach((r) => r.traverse((o) => {
+    unhideChunks(() => roots.forEach((r) => r.traverse((o) => {
       if (!eligible(o) || !shown(o)) return;
       o.updateMatrixWorld();
-      cands.push({ o, mw: Float32Array.from(o.matrixWorld.elements), ms: matState(o.material) });
-    }));
+      cands.push({ o, mw: Float32Array.from(o.matrixWorld.elements), ms: matState(o.material), lp: PH ? local(o) : null });
+    })));
   }
   const same = (a, e) => { for (let i = 0; i < 16; i++) if (Math.abs(a[i] - e[i]) > 1e-5) return false; return true; };
-  const still = (c) => c.o.parent && shown(c.o) && same(c.mw, c.o.matrixWorld.elements) && matState(c.o.material) === c.ms;
+  const stillW = (c) => c.o.parent && shown(c.o) && same(c.mw, c.o.matrixWorld.elements) && matState(c.o.material) === c.ms;
+  /* Veículos e outras coisas que andam (celular): as peças que não se mexem DENTRO do grupo (carroceria, vidros,
+     faróis...) viram uma malha só, filha do grupo, que anda junto. Roda que gira, porta que abre: sai e volta sozinha. */
+  const local = (o) => { const p = o.position, q = o.quaternion, k = o.scale; return [p.x, p.y, p.z, q.x, q.y, q.z, q.w, k.x, k.y, k.z]; };
+  const sameL = (a, o) => { const p = o.position, q = o.quaternion, k = o.scale; return a[0] === p.x && a[1] === p.y && a[2] === p.z && a[3] === q.x && a[4] === q.y && a[5] === q.z && a[6] === q.w && a[7] === k.x && a[8] === k.y && a[9] === k.z; };
+  const stillL = (c, par) => c.o.parent === par && c.o.visible && sameL(c.lp, c.o) && matState(c.o.material) === c.ms;
+  const still = (c) => (c.b && c.b.local ? stillL(c, c.b.local) : stillW(c));
 
-  function build() {
+  function build() { unhideChunks(build0); }
+  function build0() {
     const groups = new Map(), box = new THREE.Box3(), cen = new THREE.Vector3();
+    stats.fail = {};
+    const moving = new Map(); // grupo pai → peças que se mexeram no mundo (candidatas a lote dentro do grupo)
     for (const c of cands) {
-      if (!still(c)) continue;
+      if (!stillW(c)) {
+        if (PH && c.o.parent && c.o.parent !== scene && stillL(c, c.o.parent)) { let L = moving.get(c.o.parent); if (!L) moving.set(c.o.parent, L = []); L.push(c); continue; } const w = !c.o.parent ? 'removida' : !shown(c.o) ? 'sumiu' : matState(c.o.material) !== c.ms ? 'cor' : 'mexeu'; stats.fail[w] = (stats.fail[w] || 0) + 1; continue; }
+      const ch = chunkOf && chunkOf.get(c.o); c.maxD = ch ? ch.maxD : 0;
       const g = c.o.geometry;
       if (!g.boundingBox) g.computeBoundingBox();
       box.copy(g.boundingBox).applyMatrix4(c.o.matrixWorld).getCenter(cen);
-      const key = matKey(c.o.material) + '#' + sig(g, c.o.material) + '#' + Math.floor(cen.x / CELL) + ',' + Math.floor(cen.z / CELL);
+      const key = matKey(c.o.material) + '#' + sig(g, c.o.material) + '#' + Math.floor(cen.x / CELL) + ',' + Math.floor(cen.z / CELL) + '#' + (c.maxD || 0);
       let L = groups.get(key); if (!L) groups.set(key, L = []);
       L.push(c);
     }
@@ -62,18 +87,36 @@
     groups.forEach((L, k) => { if (L.length < 2) { stats.singles++; if (stats.keys.length < 30) stats.keys.push(k.slice(0, 90)); } });
     groups.forEach((L) => {
       if (L.length < 2) return;
-      const m0 = L[0].o.material, b = { list: L, mesh: null, mat: m0.clone(), bake: bake(m0) };
+      const m0 = L[0].o.material, b = { list: L, mesh: null, mat: m0.clone(), bake: bake(m0), maxD: L[0].maxD || 0 };
       if (b.bake) { b.mat.vertexColors = true; b.mat.color.setHex(0xffffff); }
-      L.forEach((c) => { c.b = b; c.o.userData.batched = b; c.o.layers.mask = 0; members.push(c); });
+      L.forEach((c) => {
+        c.b = b; c.o.userData.batched = b; c.o.layers.mask = 0; members.push(c);
+        const ch = chunkOf && chunkOf.get(c.o);
+        if (ch) { Lod.chunks.splice(Lod.chunks.indexOf(ch), 1); chunkOf.delete(c.o); c.ch = ch; } // o lote é que some com a distância
+      });
       batches.add(b);
       rebuild(b);
+    });
+    // lotes dentro dos grupos que andam: por material equivalente
+    stats.local = 0;
+    moving.forEach((L, par) => {
+      const byKey = new Map();
+      L.forEach((c) => { const k = matKey(c.o.material) + '#' + sig(c.o.geometry, c.o.material); let G = byKey.get(k); if (!G) byKey.set(k, G = []); G.push(c); });
+      byKey.forEach((G) => {
+        if (G.length < 2) return;
+        const m0 = G[0].o.material, b = { list: G, mesh: null, mat: m0.clone(), bake: bake(m0), local: par };
+        if (b.bake) { b.mat.vertexColors = true; b.mat.color.setHex(0xffffff); }
+        G.forEach((c) => { c.b = b; c.o.userData.batched = b; c.o.layers.mask = 0; members.push(c); });
+        batches.add(b); stats.local++;
+        rebuild(b);
+      });
     });
     cands = null; built = true;
   }
 
   const NM = new THREE.Matrix3(), V = new THREE.Vector3();
   function rebuild(b) {
-    if (b.mesh) { scene.remove(b.mesh); b.mesh.geometry.dispose(); b.mesh = null; }
+    if (b.mesh) { b.mesh.parent && b.mesh.parent.remove(b.mesh); b.mesh.geometry.dispose(); b.mesh = null; }
     if (b.reg) { const i = Lod.chunks.indexOf(b.reg); if (i >= 0) Lod.chunks.splice(i, 1); b.reg = null; }
     if (!b.list.length) { batches.delete(b); return; }
     const parts = b.list.map((c) => (c.o.geometry.index ? c.o.geometry.toNonIndexed() : c.o.geometry));
@@ -84,7 +127,8 @@
     const out = {}; names.forEach((n) => { out[n] = new Float32Array(total * size(n)); });
     let off = 0;
     parts.forEach((g, k) => {
-      const mw = b.list[k].o.matrixWorld, cnt = g.attributes.position.count;
+      const o = b.list[k].o; if (b.local) o.updateMatrix();
+      const mw = b.local ? o.matrix : o.matrixWorld, cnt = g.attributes.position.count; // no lote do grupo: posição dentro do grupo
       NM.getNormalMatrix(mw);
       const mc = b.list[k].o.material.color, vc = b.list[k].o.material.vertexColors;
       names.forEach((n) => {
@@ -111,9 +155,10 @@
     geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, b.mat);
     mesh.userData.noBatch = true; mesh.matrixAutoUpdate = false;
-    scene.add(mesh);
     b.mesh = mesh;
-    b.reg = { m: mesh, c: geo.boundingSphere.center.clone(), r: geo.boundingSphere.radius };
+    if (b.local) { b.local.add(mesh); return; } // anda com o grupo (e some junto quando o grupo some)
+    scene.add(mesh);
+    b.reg = { m: mesh, c: geo.boundingSphere.center.clone(), r: geo.boundingSphere.radius, maxD: b.maxD || undefined, batch: true };
     Lod.chunks.push(b.reg);
   }
 
@@ -123,12 +168,13 @@
       const c = members[i];
       if (still(c)) continue;
       if (stats.out == null) stats.out = {};
-      const why = !c.o.parent ? 'removida' : !shown(c.o) ? 'sumiu' : matState(c.o.material) !== c.ms ? 'cor' : 'mexeu';
+      const why = (c.b.local ? 'grupo: ' : '') + (!c.o.parent ? 'removida' : !(c.b.local ? c.o.visible : shown(c.o)) ? 'sumiu' : matState(c.o.material) !== c.ms ? 'cor' : 'mexeu');
       stats.out[why] = (stats.out[why] || 0) + 1;
       // mexeu, sumiu ou mudou de cor: sai do lote e volta a ser desenhada sozinha
       members.splice(i, 1);
       c.b.list.splice(c.b.list.indexOf(c), 1);
       c.o.userData.batched = null; c.o.layers.mask = 1;
+      if (c.ch) { Lod.chunks.push(c.ch); c.ch = null; } // volta a sumir sozinha com a distância
       dirty.add(c.b);
     }
     dirty.forEach(rebuild);
@@ -145,5 +191,5 @@
     if (t >= nextCheck) { nextCheck = t + 0.25; check(); }
   }
 
-  window.Batch = { init, update, batches, members, stats };
+  window.Batch = { built: () => built, init, update, batches, members, stats };
 })();

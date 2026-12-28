@@ -233,5 +233,7 @@
     }
   }
 
-  window.U = { rng, canvas, texture, glowTexture, mat, Merger, walls, top, TOD, canopy, blocked, separate, unstick, clearPath, freeTarget, quality: QUAL, phone: PHONE, crowd: CROWD, thin, staticIndex: null };
+  // espera a tela se desenhar uma vez (com a janela escondida não há quadro: segue depois de 60 ms)
+  const frame = () => new Promise((r) => { let ok = false; const go = () => { if (!ok) { ok = true; setTimeout(r, 0); } }; requestAnimationFrame(go); setTimeout(go, 60); });
+  window.U = { frame, rng, canvas, texture, glowTexture, mat, Merger, walls, top, TOD, canopy, blocked, separate, unstick, clearPath, freeTarget, quality: QUAL, phone: PHONE, crowd: CROWD, thin, staticIndex: null };
 })();

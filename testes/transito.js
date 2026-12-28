@@ -6,7 +6,7 @@ const puppeteer = require('puppeteer-core');
   const p = await b.newPage();
   p.on('pageerror', e => console.log('PAGEERROR: ' + e.message));
   await p.goto(require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href, { timeout: 120000 });
-  await new Promise(r => setTimeout(r, 5000));
+  await p.waitForFunction(() => window.__sim && !document.getElementById('load'), { timeout: 300000 }); // espera a tela de carregamento
   const r = await p.evaluate((mins) => {
     const w = __sim.world, war = w.war, env = __sim.env, d = __sim.drone; d.pos.y = 300;
     const T = war.traffic, out = { vv: 0, hit: {}, maxWait: 0, dist: T.map(() => 0), edges: {} };

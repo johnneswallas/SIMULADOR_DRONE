@@ -23,7 +23,7 @@ const fs = require('fs');
     } });
   });
   await p.goto(require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href);
-  await new Promise(r => setTimeout(r, 5000));
+  await p.waitForFunction(() => window.__sim && !document.getElementById('load'), { timeout: 300000 }); // espera a tela de carregamento
   const res = await p.evaluate(() => {
     const obs = __sim.world.obstacles;
     // grade espacial das peças (para achar apoio embaixo)

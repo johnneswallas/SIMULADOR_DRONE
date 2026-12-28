@@ -95,6 +95,9 @@
   #crash { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); background: rgba(120, 0, 0, .85);
     padding: 18px 26px; border-radius: 10px; text-align: center; display: none; }
   #crash h2 { margin: 0 0 6px; font-size: 26px; }
+  #crash button { pointer-events: auto; margin: 10px 0 2px; font-size: 18px; font-weight: 700; padding: 10px 26px; border-radius: 10px; border: 1px solid rgba(255,255,255,.5); background: #fff; color: #7a0000; }
+  #crash p { font-size: 12px; opacity: .85; }
+  body.touch #crash { top: 54%; }
   #nopad { position: absolute; right: 12px; top: 44px; background: rgba(10,14,18,.55); border-radius: 6px; padding: 4px 10px; color: var(--warn); display: none; }
 
   /* ---------- Menu ---------- */
@@ -144,7 +147,7 @@
   .note { background: #11181e; border-left: 3px solid var(--acc); padding: 8px 12px; border-radius: 4px; color: #c9d4dc; margin: 10px 0; font-size: 13px; }
   .capture { color: var(--warn); font-weight: 700; }
   /* ---------- controles na tela (celular) ---------- */
-  #touchUI { display: none; position: fixed; inset: 0; pointer-events: none; touch-action: none; }
+  #touchUI { display: none; position: fixed; inset: 0; pointer-events: none; touch-action: none; z-index: 6; } /* por cima do chiado da câmera perdida */
   body.touch #touchUI { display: block; }
   .stick { position: absolute; bottom: 14px; width: min(36vmin, 190px); height: min(36vmin, 190px); border-radius: 22px;
     background: rgba(10,14,18,.35); border: 2px solid rgba(255,255,255,.25); pointer-events: auto; touch-action: none; }
@@ -269,7 +272,45 @@
   #pilotLine { margin: -8px 0 14px; color: #c9d4dc; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } #pilotLine b { color: #fff; }
   input[type=text] { font: inherit; background: #11181e; color: var(--txt); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 180px; }
   .speeds input { width: 64px; font: inherit; background: #11181e; color: var(--txt); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
-  #err { position: fixed; left: 8px; right: 8px; bottom: 8px; background: #600; color: #fff; padding: 8px; font: 12px monospace; display: none; white-space: pre-wrap; z-index: 9; }
+  #err { position: fixed; left: 8px; right: 8px; bottom: 8px; background: #600; color: #fff; padding: 8px; font: 12px monospace; display: none; white-space: pre-wrap; z-index: 1001; }
+
+/* ---------- tela de carregamento ---------- */
+#load { position: fixed; inset: 0; z-index: 1000; overflow: hidden; color: #e8edf1; font-family: "Segoe UI", Roboto, Arial, sans-serif;
+  background: linear-gradient(#0b2238 0%, #1d4a6e 52%, #2c5d3c 52%, #16301f 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity .45s; }
+#load.out { opacity: 0; pointer-events: none; }
+#load .sun { position: absolute; right: 12%; top: 12%; width: 9vmin; height: 9vmin; border-radius: 50%; background: radial-gradient(#fff6c8, #ffd25e 55%, rgba(255,210,94,0) 72%); }
+#load .cloud { position: absolute; height: 5vmin; width: 22vmin; border-radius: 5vmin; background: rgba(255,255,255,.16); animation: ldCloud 14s linear infinite; will-change: transform; }
+#load .cloud::before { content: ""; position: absolute; left: 22%; top: -55%; width: 45%; height: 120%; border-radius: 50%; background: inherit; }
+#load .c1 { top: 14%; left: 0; } #load .c2 { top: 30%; left: 0; animation-duration: 21s; animation-delay: -9s; transform: scale(.7); } #load .c3 { top: 8%; left: 0; animation-duration: 18s; animation-delay: -4s; }
+@keyframes ldCloud { from { transform: translateX(110vw); } to { transform: translateX(-30vw); } }
+#load .ground { position: absolute; left: -50%; right: -50%; top: 52%; height: 120%; transform-origin: top; transform: perspective(240px) rotateX(62deg); overflow: hidden; }
+#load .ground i { position: absolute; left: 0; right: 0; top: -80px; bottom: 0; will-change: transform; animation: ldRun .7s linear infinite;
+  background: repeating-linear-gradient(90deg, rgba(255,255,255,.10) 0 2px, transparent 2px 80px), repeating-linear-gradient(0deg, rgba(255,255,255,.10) 0 2px, transparent 2px 80px); }
+@keyframes ldRun { from { transform: translateY(0); } to { transform: translateY(80px); } }
+#load .stage { position: relative; width: 46vmin; height: 30vmin; margin-top: -4vmin; }
+#load .drone { position: absolute; left: 50%; top: 40%; width: 34vmin; height: 34vmin; margin: -17vmin 0 0 -17vmin; animation: ldHover 2.4s ease-in-out infinite; will-change: transform; }
+@keyframes ldHover { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-2.2vmin) rotate(2deg); } }
+#load .arm { position: absolute; left: 50%; top: 50%; width: 30vmin; height: 2.2vmin; margin: -1.1vmin 0 0 -15vmin; background: linear-gradient(#5c6a75, #2c353d); border-radius: 1.1vmin; }
+#load .arm.a1 { transform: rotate(32deg); } #load .arm.a2 { transform: rotate(-32deg); }
+#load .body { position: absolute; left: 50%; top: 50%; width: 11vmin; height: 7.5vmin; margin: -3.75vmin 0 0 -5.5vmin; border-radius: 3vmin 3vmin 2.2vmin 2.2vmin;
+  background: linear-gradient(#eef2f5, #9aa6af); box-shadow: 0 .6vmin 1.4vmin rgba(0,0,0,.45); }
+#load .body::before { content: ""; position: absolute; left: 50%; bottom: -2.4vmin; width: 3.6vmin; height: 3.2vmin; margin-left: -1.8vmin; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #6aa9ff, #10233a 60%); border: .5vmin solid #2c353d; }
+#load .led { position: absolute; top: 1.2vmin; width: 1vmin; height: 1vmin; border-radius: 50%; animation: ldBlink 1s steps(2) infinite; }
+#load .led.l { left: 1.4vmin; background: #ff4d4d; } #load .led.r { right: 1.4vmin; background: #33d17a; animation-delay: .5s; }
+@keyframes ldBlink { 50% { opacity: .15; } }
+#load .rot { position: absolute; width: 13vmin; height: 13vmin; margin: -6.5vmin 0 0 -6.5vmin; border-radius: 50%; background: radial-gradient(rgba(220,235,245,.08), rgba(220,235,245,.22) 70%, rgba(220,235,245,0) 72%); }
+#load .rot::after { content: ""; position: absolute; left: 50%; top: 50%; width: 2.2vmin; height: 2.2vmin; margin: -1.1vmin 0 0 -1.1vmin; border-radius: 50%; background: #1d242a; border: .4vmin solid #5c6a75; }
+#load .rot i { position: absolute; left: 6%; right: 6%; top: 50%; height: 1.4vmin; margin-top: -.7vmin; border-radius: .7vmin; background: rgba(30,36,42,.85); animation: ldSpin .12s linear infinite; will-change: transform; }
+#load .rot i + i { animation-duration: .17s; opacity: .45; }
+@keyframes ldSpin { to { transform: rotate(360deg); } }
+#load .p1 { left: 12%; top: 26%; } #load .p2 { left: 88%; top: 26%; } #load .p3 { left: 12%; top: 74%; } #load .p4 { left: 88%; top: 74%; }
+#load .shadow { position: absolute; left: 50%; bottom: -4vmin; width: 24vmin; height: 3vmin; margin-left: -12vmin; border-radius: 50%; background: rgba(0,0,0,.35); animation: ldShadow 2.4s ease-in-out infinite; will-change: transform; }
+@keyframes ldShadow { 0%, 100% { transform: scale(1); } 50% { transform: scale(.8); opacity: .7; } }
+#load h1 { position: relative; margin: 3vmin 0 0; font-size: clamp(20px, 5.4vmin, 40px); letter-spacing: .04em; text-shadow: 0 2px 10px rgba(0,0,0,.5); }
+#load .barbox { position: relative; width: min(70vw, 460px); margin-top: 1.6vmin; }
+#load .bar { height: 12px; border-radius: 6px; background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.25); overflow: hidden; }
+#load .bar b { display: block; height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #3fa7ff, #6ee7a0); transition: width .25s; }
+#load .info { display: flex; justify-content: space-between; margin-top: 6px; font-size: 13px; color: #c9d4dc; text-shadow: 0 1px 3px #000; }
 
 /* drone FPV: OSD do óculos e chuvisco do vídeo analógico */
 #vnoise { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; image-rendering: pixelated; z-index: 3; }
@@ -297,7 +338,21 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
 #tankInfo { position: fixed; left: 50%; top: 88px; transform: translateX(-50%); background: rgba(0,0,0,.5); color: #fff; padding: 4px 12px; border-radius: 8px; font: 600 14px system-ui, sans-serif; pointer-events: none; z-index: 5; }
 </style>
 </head>
-<body>
+<body class="withside">
+<div id="load">
+  <div class="sun"></div><div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div>
+  <div class="ground"><i></i></div>
+  <div class="stage">
+    <div class="shadow"></div>
+    <div class="drone">
+      <div class="arm a1"></div><div class="arm a2"></div>
+      <div class="rot p1"><i></i><i></i></div><div class="rot p2"><i></i><i></i></div><div class="rot p3"><i></i><i></i></div><div class="rot p4"><i></i><i></i></div>
+      <div class="body"><span class="led l"></span><span class="led r"></span></div>
+    </div>
+  </div>
+  <h1>Simulador de Drone</h1>
+  <div class="barbox"><div class="bar"><b id="loadBar"></b></div><div class="info"><span id="loadTxt">Carregando</span><span id="loadPct">0%</span></div></div>
+</div>
 <canvas id="view"></canvas>
 
 <div id="hud">
@@ -344,7 +399,7 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
   <div class="arrow" id="aTarget"></div>
   <div class="marker drone" id="mDrone"><div class="box"></div><span></span></div>
   <div id="vidmsg"></div>
-  <div id="crash"><h2>O DRONE CAIU</h2><div id="crashWhy"></div><p>Aperte <b>Recomeçar</b> (botão Select/Back ou tecla Backspace)</p></div>
+  <div id="crash"><h2>O DRONE CAIU</h2><div id="crashWhy"></div><button id="bCrashReset">↺ Recomeçar</button><p>ou botão Select/Back da manete, tecla Backspace</p></div>
 </div>
 <div id="flash"></div>
  <div id="focusBox"><span></span></div><div id="zoomInfo"></div>
@@ -512,6 +567,8 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
       <select id="sQuality"><option value="alto">Alto</option><option value="medio">Médio</option><option value="leve">Leve</option></select></div>
     <div class="row"><label>Nitidez<small>Alta: menos serrilhado (bordas em escadinha), mas a placa de vídeo trabalha mais</small></label>
       <select id="sSharp"><option value="normal">Normal</option><option value="alta">Alta</option></select></div>
+    <div class="row"><label>Resolução automática<small>Só no celular: se os quadros por segundo caírem, desenha com um pouco menos de pontos até voltarem</small></label><input type="checkbox" id="sAutoRes"></div>
+    <div class="row"><label>Tocar fora fecha o menu<small>Tocar (ou clicar) fora do menu volta ao voo; antes de voar, volta à tela inicial</small></label><input type="checkbox" id="sMenuOut"></div>
     <div class="row"><label>Alcance da visão<small>Até onde se enxerga antes da neblina; mais perto roda mais rápido (no Leve, “Automático” é Normal)</small></label>
       <select id="sSight"><option value="auto">Automático</option><option value="curto">Curto (~220 m)</option><option value="normal">Normal (~300 m)</option><option value="longe">Longe (~500 m)</option><option value="max">Máximo</option></select></div>
     <div class="row"><label>Desempenho<small>Mede quadros por segundo em 5 lugares do mapa (para a versão de celular)</small></label>
@@ -658,44 +715,26 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
 <div id="err"></div>
 <script>
   window.addEventListener('error', function (e) { var b = document.getElementById('err'); b.style.display = 'block'; b.textContent += (e.message + ' @ ' + (e.filename || '').split('/').pop() + ':' + e.lineno) + '\n'; });
+  window.addEventListener('unhandledrejection', function (e) { var b = document.getElementById('err'), r = e.reason || {}; b.style.display = 'block'; b.textContent += (r.message || String(r)) + ' @ ' + ((r.stack || '').split('\n')[1] || '').trim().split('/').pop() + '\n'; });
 </script>
-<script src="js/three.min.js"></script>
-<script src="js/sim.js"></script>
-<script src="js/navenv.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/input.js"></script>
-<script src="js/profiles.js"></script>
-<script src="js/menunav.js"></script>
-<script src="js/menuside.js"></script>
-<script src="js/util.js"></script>
-<script src="js/lod.js"></script>
-<script src="js/batch.js"></script>
-<script src="js/sfx.js"></script>
-<script src="js/dust.js"></script>
-<script src="js/hollow.js"></script>
-<script src="js/city.js"></script>
-<script src="js/farm.js"></script>
-<script src="js/farm2.js"></script>
-<script src="js/life.js"></script>
-<script src="js/town.js"></script>
-<script src="js/industry.js"></script>
-<script src="js/training.js"></script>
-<script src="js/parkextra.js"></script>
-<script src="js/skate.js"></script>
-<script src="js/park.js"></script>
-<script src="js/war.js"></script>
-<script src="js/touch.js"></script>
-<script src="js/world.js"></script>
-<script src="js/filming.js"></script>
-<script src="js/fpv.js"></script>
-<script src="js/craft.js"></script>
-<script src="js/focus.js"></script>
-<script src="js/missions.js"></script>
-<script src="js/exercises.js"></script>
-<script src="js/hud.js"></script>
-<script src="js/pilotfig.js"></script>
-<script src="js/spots.js"></script>
-<script src="js/bench.js"></script>
-<script src="js/main.js"></script>
+<script>
+  /* Tela de carregamento: carrega os arquivos um a um (a barra anda entre eles) e só some quando o jogo
+     está pronto para voar (main.js chama Loader.done). 0–30% arquivos, 30–80% mapa, 80–100% gráficos. */
+  window.Loader = (function () {
+    var el = document.getElementById('load'), bar = document.getElementById('loadBar'), txt = document.getElementById('loadTxt'), pct = document.getElementById('loadPct'), cur = 0, gone = false;
+    function set(f, t) { f = Math.max(cur, Math.min(1, f)); cur = f; bar.style.width = (f * 100).toFixed(1) + '%'; pct.textContent = Math.round(f * 100) + '%'; if (t) txt.textContent = t; }
+    function done() { if (gone) return; gone = true; set(1, 'Pronto!'); el.classList.add('out'); setTimeout(function () { el.remove(); }, 500); }
+    var files = ["js/three.min.js", "js/sim.js", "js/navenv.js", "js/audio.js", "js/input.js", "js/profiles.js", "js/menunav.js", "js/menuside.js", "js/util.js", "js/lod.js", "js/batch.js", "js/sfx.js", "js/dust.js", "js/hollow.js", "js/city.js", "js/farm.js", "js/farm2.js", "js/life.js", "js/town.js", "js/industry.js", "js/training.js", "js/parkextra.js", "js/skate.js", "js/park.js", "js/war.js", "js/touch.js", "js/world.js", "js/filming.js", "js/fpv.js", "js/craft.js", "js/focus.js", "js/missions.js", "js/exercises.js", "js/hud.js", "js/pilotfig.js", "js/spots.js", "js/bench.js", "js/main.js"], i = 0;
+    function next() {
+      if (i >= files.length) return;
+      var s = document.createElement('script'); s.src = files[i];
+      s.onload = function () { i++; set(0.3 * i / files.length, 'Carregando os arquivos'); setTimeout(next, 0); };
+      s.onerror = function () { txt.textContent = 'Erro ao carregar ' + files[i]; };
+      document.body.appendChild(s);
+    }
+    set(0.01, 'Carregando os arquivos'); setTimeout(next, 30);
+    return { set: set, done: done, get done_() { return gone; } };
+  })();
+</script>
 </body>
 </html>

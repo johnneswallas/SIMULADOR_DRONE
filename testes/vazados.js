@@ -6,7 +6,7 @@ const puppeteer = require('puppeteer-core');
   const p = await b.newPage();
   p.on('pageerror', (e) => console.log('PAGEERROR: ' + e.message));
   await p.goto(require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href, { timeout: 120000 });
-  await new Promise((r) => setTimeout(r, 5000));
+  await p.waitForFunction(() => window.__sim && !document.getElementById('load'), { timeout: 300000 }); // espera a tela de carregamento
   const res = await p.evaluate(() => {
     const d = __sim.drone, env = __sim.env, G = Hollow.groups;
     const by = (w) => G.find((g) => g.where.startsWith(w));

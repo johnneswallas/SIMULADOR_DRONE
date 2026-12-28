@@ -23,7 +23,8 @@
   ];
   const PAD_R = 2;
 
-  function build(scene) {
+  /* constrói o mapa em etapas (yield entre elas): assim a tela de carregamento consegue mostrar o progresso */
+  function* buildSteps(scene) {
     const R = U.rng(12345);
     const obstacles = [];
     const mapItems = { boxes: [], trees: [], poles: [], segs: [], roads: [], circles: [], areas: [], fences: [], dusty: [], open: [] };
@@ -61,16 +62,22 @@
     /* ---------- base (H) ---------- */
     scene.add(padMesh(HOME.x, 0.015, HOME.z, 1.4, 'H', '#f2f2f2', '#2d2d2d'));
 
+    yield [0.08, 'Construindo a cidade'];
     /* ---------- cidade e fazenda ---------- */
     const city = City.build(scene, add, mapItems);
+    yield [0.25, 'Plantando as fazendas'];
     const farm = Farm.build(scene, add, mapItems);
     const farm2 = Farm2.build(scene, add, mapItems);
+    yield [0.42, 'Montando a área industrial'];
     mapItems.dusty.push(...farm2.dusty);
     const town = Town.build(scene, add, mapItems);
     const industry = Industry.build(scene, add, mapItems);
     const training = Training.build(scene, add, mapItems);
+    yield [0.55, 'Abrindo o parque'];
     const park = Park.build(scene, add, mapItems);
+    yield [0.68, 'Preparando a zona de guerra'];
     const war = War.build(scene, add, mapItems);
+    yield [0.8, 'Plantando as árvores'];
     mapItems.circles.push(...city.circles);
     mapItems.areas.push(...city.areas);
 
@@ -224,6 +231,7 @@
     sock.group.position.set(4, 0, 3);
     scene.add(sock.group);
 
+    yield [0.9, 'Chamando as pessoas, os bichos e os carros'];
     /* ---------- movimento ---------- */
     const life = Life.build(scene, add, {
       routes: city.routes.concat(town.routes), parked: city.parked.concat(town.parked),
@@ -466,5 +474,12 @@
     };
   }
 
-  window.World = { build, HOME, PILOT, PAD_R, prof: { life: 0, farm2: 0, park: 0, war: 0, n: 0 } }; // prof: tempo gasto por parte (medição)
+  function build(scene) { const g = buildSteps(scene); let r; while (!(r = g.next()).done); return r.value; }
+  // prog(fração, texto) a cada etapa; entre uma e outra deixa a tela se desenhar
+  async function buildAsync(scene, prog) {
+    const g = buildSteps(scene); let r;
+    while (!(r = g.next()).done) { prog(r.value[0], r.value[1]); await U.frame(); }
+    return r.value;
+  }
+  window.World = { build, buildAsync, HOME, PILOT, PAD_R, prof: { life: 0, farm2: 0, park: 0, war: 0, n: 0 } }; // prof: tempo gasto por parte (medição)
 })();

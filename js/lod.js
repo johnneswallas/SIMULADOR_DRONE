@@ -197,7 +197,9 @@
   function dedupeMaterials(roots) {
     const canon = new Map(), byOrig = new Map();
     roots.forEach((r) => r.traverse((o) => {
-      if (!o.isMesh || Array.isArray(o.material) || o.userData.noBatch) return;
+      // objetos em grupo (árvores, plantação, gente...) ficam de fora: alguns têm cor por cópia, e um material
+      // dividido entre um com cor por cópia e um sem quebra o desenho (árvore branca + erro)
+      if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material) || o.userData.noBatch) return;
       const m = o.material;
       if (!/^Mesh(Lambert|Basic|Phong|Standard)Material$/.test(m.type)) return;
       if (m.onBeforeCompile && m.onBeforeCompile.toString().length > 40) return;

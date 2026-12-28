@@ -15,6 +15,7 @@
       for (let k = 1; k * f < 6000; k++) {
         let a = 0.07 * (2 / Math.PI) / k; // dente de serra
         if (k === 2) a += 0.1; if (k === 3) a += 0.07; if (k === 4) a += 0.075;
+        const hf = k * f; if (hf > 2500) a /= 1 + Math.pow((hf - 2500) / 1200, 2); // agudo áspero mais baixo: alto-falante pequeno distorce
         parts.push([2 * Math.PI * k * f / sr, a, m * 1.7 + k * 0.9]);
       }
     }
@@ -45,8 +46,11 @@
     spkIn = ac.createBiquadFilter(); spkIn.type = 'highpass'; spkIn.frequency.value = 320; spkIn.Q.value = 0.7;
     const comp = ac.createDynamicsCompressor();
     comp.threshold.value = -24; comp.knee.value = 10; comp.ratio.value = 3; comp.attack.value = 0.004; comp.release.value = 0.2;
-    const makeup = ac.createGain(); makeup.gain.value = 2;
-    spkIn.connect(comp); comp.connect(makeup); makeup.connect(master);
+    const makeup = ac.createGain(); makeup.gain.value = 0.8; // era 2: saía ~4× mais forte que no PC e o alto-falante estourava
+    // limitador: segura os picos (decolagem perto do piloto, batida)
+    const lim = ac.createDynamicsCompressor();
+    lim.threshold.value = -9; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12;
+    spkIn.connect(comp); comp.connect(makeup); makeup.connect(lim); lim.connect(master);
     bus = ac.createGain(); bus.gain.value = 0; bus.connect(lp);
     /* Celular: em vez de 16 osciladores ao vivo (pesado para o celular: o som falha e chia), o zumbido dos
        4 motores é gerado uma vez num laço de 1 s e tocado em repetição; a rotação muda a velocidade do laço. */
@@ -157,7 +161,7 @@
     // mais empuxo = mais alto; parado ligado ainda é bem audível (o drone real é barulhento já na marcha lenta)
     const loud = Math.min(1.3, Math.max(avg * avg, motorsOn ? 0.42 * ease : 0));
     set(bus.gain, avg > 0.05 ? loud * near : 0, 0.05);
-    set(noiseG.gain, avg > 0.05 ? Math.max(0.22 * avg * avg * avg, motorsOn ? 0.05 * ease : 0) * near * (st.spk ? 1.8 : 1) : 0, 0.05);
+    set(noiseG.gain, avg > 0.05 ? Math.max(0.22 * avg * avg * avg, motorsOn ? 0.05 * ease : 0) * near * (st.spk ? 1.2 : 1) : 0, 0.05);
     set(noiseF.frequency, (st.spk ? 900 : 500) + 900 * avg, 0.05);
     set(lp.frequency, real ? Math.max(500, 9000 / (1 + dist / 25)) : 7000, 0.1); // de longe só chega o grave
     if (pan) {

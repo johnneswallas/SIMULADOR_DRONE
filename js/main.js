@@ -1,5 +1,5 @@
-/* Laço principal: física, câmeras, comandos e menus. */
-(function () {
+/* Laço principal: física, câmeras, comandos e menus. (async: o mapa é montado em etapas, com a tela de carregamento) */
+(async function () {
   'use strict';
   const DEG = Sim.DEG;
   const $ = (id) => document.getElementById(id);
@@ -8,7 +8,7 @@
   const DEFAULTS = {
     stickMode: 2, wind: 4, windDir: 'rand', gust: 30, turb: true, collisions: 'crash', sensors: false,
     deadzone: 0.06, expo: 0.2, rthAlt: 100, maxAlt: 120, view: 'fpv', markDrone: true, showSticks: true, tod: 'day',
-    quality: U.quality, touch: 'auto', sight: 'auto', sharp: 'normal',
+    quality: U.quality, touch: 'auto', sight: 'auto', sharp: 'normal', menuOut: true, autoRes: true,
     model: 'mini', speedsBy: {}, hud: 'full', gpsReal: 'real', linkReal: 'real',
     sound: 'real', spk: 'auto', volume: 70, beeps: true, batt: 'off', battMin: 0, battLow: 30, battRth: true,
     magReal: 'real', range: 1500, vidLag: 'real', maxDist: 0,
@@ -34,8 +34,11 @@
   const QUAL = U.quality;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: QUAL === 'alto' });
   // nitidez "alta": desenha com mais pontos (fica menos serrilhado, custa mais para a placa de vídeo)
-  const pixelRatio = () => (settings.sharp === 'alta' ? (QUAL === 'alto' ? Math.min(2.5, window.devicePixelRatio || 1) : QUAL === 'medio' ? 1.5 : 1.25)
-    : QUAL === 'alto' ? Math.min(2, window.devicePixelRatio || 1) : QUAL === 'medio' ? 1 : 0.8);
+  // celular no Alto: 1,5× (2× desenhava ~1800×800 e pesava muito na placa de vídeo); Nitidez Alta volta a 2×
+  // resScale: resolução automática (só celular): baixa um pouco quando os quadros caem
+  let resScale = 1;
+  const pixelRatio = () => resScale * (settings.sharp === 'alta' ? (QUAL === 'alto' ? Math.min(U.phone ? 2 : 2.5, window.devicePixelRatio || 1) : QUAL === 'medio' ? 1.5 : 1.25)
+    : QUAL === 'alto' ? Math.min(U.phone ? 1.5 : 2, window.devicePixelRatio || 1) : QUAL === 'medio' ? 1 : 0.8);
   renderer.setPixelRatio(pixelRatio());
   const FAR = QUAL === 'alto' ? 4000 : QUAL === 'medio' ? 2500 : 1500, FOGK = QUAL === 'alto' ? 1 : QUAL === 'medio' ? 0.8 : 0.38;
   const SKY_R = Math.min(2600, FAR * 0.85), SK = SKY_R / 2600;
@@ -101,6 +104,22 @@
     stars.visible = t.stars > 0; stars.material.opacity = t.stars;
     moon.visible = mode === 'night';
   });
+  /* resolução automática (celular): mede os quadros por segundo em janelas de 2 s durante o voo.
+     Abaixo de 40: baixa 10% (até 70%). Acima de 56 por 10 s seguidos: sobe 10% de volta. */
+  const ar = { t0: 0, n: 0, good: 0 };
+  function autoRes() {
+    const now = performance.now();
+    if (!U.phone || !settings.autoRes || paused || Bench.running()) { ar.t0 = 0; if (resScale !== 1 && (!settings.autoRes || !U.phone)) { resScale = 1; renderer.setPixelRatio(pixelRatio()); resize(); } return; }
+    if (!ar.t0) { ar.t0 = now; ar.n = 0; return; }
+    ar.n++;
+    if (now - ar.t0 < 2000) return;
+    const fps = ar.n * 1000 / (now - ar.t0); ar.t0 = now; ar.n = 0;
+    let ns = resScale;
+    if (fps < 40) { ar.good = 0; ns = Math.max(0.7, resScale - 0.1); }
+    else if (fps > 56) { if (++ar.good >= 5) { ar.good = 0; ns = Math.min(1, resScale + 0.1); } }
+    else ar.good = 0;
+    if (Math.abs(ns - resScale) > 1e-3) { resScale = ns; renderer.setPixelRatio(pixelRatio()); resize(); }
+  }
   function resize() {
     const w = window.innerWidth, h = window.innerHeight;
     renderer.setSize(w, h, false);
@@ -111,7 +130,9 @@
   resize();
 
   const preWorld = new Set(scene.children);
-  const world = World.build(scene);
+  const LD = window.Loader || { set() {}, done() {}, done_: false };
+  const world = await World.buildAsync(scene, (f, t) => LD.set(0.3 + 0.5 * f, t));
+  LD.set(0.82, 'Juntando as peças do mapa'); await U.frame();
   const worldRoots = scene.children.filter((o) => !preWorld.has(o));
   Batch.init(scene, worldRoots); // peças fixas do mapa viram lotes (menos chamadas de desenho)
   Lod.mergeLines(scene); // fios soltos viram poucos lotes
@@ -121,6 +142,7 @@
       if ((o.userData.wires || o.userData.paint) && !faded.has(o.material)) { faded.add(o.material); Lod.fadeFar(o.material, o.userData.wires ? 60 : 45, o.userData.wires ? 140 : 110); }
     });
   }
+  await U.frame();
   Lod.splitStatic(scene, [sky, world.groundMesh]); // malhas fixas grandes em pedaços de 200 m (só desenha o que está na tela e perto)
   Lod.sizeCull(scene, [sky, world.groundMesh]); // objetos pequenos somem quando ficam minúsculos na tela
   Exercises.init(scene, world);
@@ -809,7 +831,12 @@
     // celular: objetos parados deixam de ter a matriz recalculada a cada quadro (3 s depois de abrir)
     if (U.phone && !matFrozen && performance.now() - bootT > 3000) { matFrozen = true; Lod.freezeMatrices(worldRoots); }
     Lod.checkMatrices(dt);
-    if (U.phone && !matDeduped && performance.now() - bootT > 6000) { matDeduped = true; Lod.dedupeMaterials(worldRoots); }
+    if (U.phone && !matDeduped && Batch.built() && performance.now() - bootT > 3500) { matDeduped = true; Lod.dedupeMaterials(worldRoots); }
+    autoRes();
+    if (!LD.done_) { // tela de carregamento: some quando os lotes estão prontos (e, no celular, os materiais juntados)
+      LD.set(0.88 + 0.12 * Math.min(1, (performance.now() - bootT) / 5500), 'Preparando os gráficos');
+      if (Batch.built() && (!U.phone || matDeduped)) LD.done();
+    }
     Lod.checkMaterials(dt);
     // o piloto (boneco) e, na visão do piloto, as mãos com o controle
     pilotFig.update(dt, world.pilot, drone.pos, view !== 'pilot');
@@ -988,6 +1015,14 @@
     menu.classList.add('hidden'); document.body.classList.remove('menu-open');
     last = performance.now(); acc = 0;
   }
+  /* tocar fora do menu (no fundo escuro): durante o voo fecha tudo e volta a voar; antes de voar, volta à
+     tela inicial. Se a barra lateral estava aberta por cima, o toque só a recolhe. */
+  let downPeek = false;
+  menu.addEventListener('pointerdown', () => { const sd = MenuSide.el(); downPeek = !!(sd && sd.classList.contains('peek')); }, true);
+  menu.addEventListener('click', (e) => {
+    if (!settings.menuOut || downPeek || e.target.closest('.card, #side, button, input, select')) return;
+    if (started) closeMenu(); else if ($('pMain').style.display === 'none') showPanel('pMain');
+  });
   document.querySelectorAll('[data-panel]').forEach((b) => b.addEventListener('click', () => showPanel(b.dataset.panel)));
   document.querySelectorAll('[data-ex]').forEach((b) => b.addEventListener('click', () => startExercise(b.dataset.ex)));
   $('bFree').addEventListener('click', () => showPanel('pSpot'));
@@ -1138,6 +1173,8 @@
   bind('sAvoid', 'avoid', null, (v) => v);
   bind('sGrip', 'grip', null, (v) => v);
   bind('sHands', 'hands');
+  bind('sMenuOut', 'menuOut');
+  bind('sAutoRes', 'autoRes');
   bind('sGlyphs', 'padGlyphs', null, (v) => v);
   bind('sDead', 'deadzone', (v) => (+v).toFixed(2).replace('.', ','), parseFloat);
   bind('sExpo', 'expo', (v) => (+v).toFixed(2).replace('.', ','), parseFloat);
@@ -1316,6 +1353,7 @@
   openMenu();
   renderPilot();
   requestAnimationFrame(frame);
+  $('bCrashReset').addEventListener('click', () => resetFlight()); // botão no aviso "O drone caiu"
   MenuSide.init({ showPanel, started: () => started }); // menu em barra lateral (depois de montar a ajuda dos ajustes)
   window.__sim = { scene, drone, env, settings, world, renderer, nav, applySettings, avoid, pilotFig, showPanel, goSpot, takePhoto: () => { photoReq = true; }, drop: () => dropBomb(), // para testes
     setView: (v) => { view = v; snapCamera(); }, cam: (p, t) => { camOverride = p ? { p, t } : null; }, start: startExercise, get gimbal() { return gimbal; }, set gimbal(v) { gimbal = v; } };
