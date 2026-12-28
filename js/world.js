@@ -27,7 +27,10 @@
   function* buildSteps(scene) {
     const R = U.rng(12345);
     const obstacles = [];
-    const mapItems = { boxes: [], trees: [], poles: [], segs: [], roads: [], circles: [], areas: [], fences: [], dusty: [], open: [] };
+    const mapItems = { boxes: [], trees: [], poles: [], segs: [], roads: [], circles: [], areas: [], fences: [], dusty: [], open: [], lines: [], polys: [] };
+    /* celular: a zona de guerra é um mapa separado. CITY = cidade, fazendas, parque...; WAR = zona de guerra */
+    const CITY = U.map !== 'war', WAR = U.map !== 'city';
+    const none = () => {}, NA = { x0: 0, x1: 0, z0: 0, z1: 0 };
     const add = (o) => { obstacles.push(Sim.addBounds(o)); return o; };
     Dust.init(scene);
 
@@ -48,7 +51,7 @@
     // dividido em pedaços de 50 m: um quadrado único de 4 km some quando a câmera do drone está rente ao chão (recorte perde precisão)
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000, 80, 80), new THREE.MeshLambertMaterial({ map: gtex, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }));
     ground.rotation.x = -Math.PI / 2;
-    { // tira o pedaço da zona de guerra (ela tem chão próprio, com as trincheiras escavadas)
+    if (WAR) { // tira o pedaço da zona de guerra (ela tem chão próprio, com as trincheiras escavadas)
       const g = ground.geometry, P = g.attributes.position, I = g.index.array, keep = [], H = War.HOLE;
       for (let k = 0; k < I.length; k += 3) {
         const x = (P.getX(I[k]) + P.getX(I[k + 1]) + P.getX(I[k + 2])) / 3, z = -(P.getY(I[k]) + P.getY(I[k + 1]) + P.getY(I[k + 2])) / 3;
@@ -60,32 +63,47 @@
     scene.add(ground);
 
     /* ---------- base (H) ---------- */
-    scene.add(padMesh(HOME.x, 0.015, HOME.z, 1.4, 'H', '#f2f2f2', '#2d2d2d'));
+    if (CITY) scene.add(padMesh(HOME.x, 0.015, HOME.z, 1.4, 'H', '#f2f2f2', '#2d2d2d'));
 
-    yield [0.08, 'Construindo a cidade'];
-    /* ---------- cidade e fazenda ---------- */
-    const city = City.build(scene, add, mapItems);
-    yield [0.25, 'Plantando as fazendas'];
-    const farm = Farm.build(scene, add, mapItems);
-    const farm2 = Farm2.build(scene, add, mapItems);
-    yield [0.42, 'Montando a área industrial'];
-    mapItems.dusty.push(...farm2.dusty);
-    const town = Town.build(scene, add, mapItems);
-    const industry = Industry.build(scene, add, mapItems);
-    const training = Training.build(scene, add, mapItems);
-    yield [0.55, 'Abrindo o parque'];
-    const park = Park.build(scene, add, mapItems);
-    yield [0.68, 'Preparando a zona de guerra'];
-    const war = War.build(scene, add, mapItems);
+    // partes que não existem no mapa aberto viram "vazias" (o resto do jogo continua igual)
+    let city = { circles: [], areas: [], trees: [], routes: [], parked: [], walkers: [] }, farm = { trees: [], walkers: [] };
+    let farm2 = { dusty: [], trees: [], walkers: [], magSources: [], update: none, area: NA, dynamic: [] };
+    let town = { trees: [], routes: [], parked: [], walkers: [] }, industry = { walkers: [], truckRoutes: [], parkedTrucks: [], dynamic: [], update: none };
+    let training = { start: { x: HOME.x, z: HOME.z, heading: 0 }, course: [] };
+    let park = { trees: [], walkers: [], spots: [], update: none, attach: none, inLake: () => false, dynamic: [] };
+    let war = { spots: [], update: none, dynamic: [], extraDynamic: () => [], impact: () => null, inSafe: () => false, safe: [] };
+    if (CITY) {
+      yield [0.08, 'Construindo a cidade'];
+      /* ---------- cidade e fazenda ---------- */
+      city = City.build(scene, add, mapItems);
+      yield [0.25, 'Plantando as fazendas'];
+      farm = Farm.build(scene, add, mapItems);
+      farm2 = Farm2.build(scene, add, mapItems);
+      yield [0.42, 'Montando a área industrial'];
+      mapItems.dusty.push(...farm2.dusty);
+      town = Town.build(scene, add, mapItems);
+      industry = Industry.build(scene, add, mapItems);
+      training = Training.build(scene, add, mapItems);
+      yield [0.55, 'Abrindo o parque'];
+      park = Park.build(scene, add, mapItems);
+    }
+    if (WAR) {
+      yield [0.68, 'Preparando a zona de guerra'];
+      war = War.build(scene, add, mapItems);
+    }
     yield [0.8, 'Plantando as árvores'];
     mapItems.circles.push(...city.circles);
     mapItems.areas.push(...city.areas);
 
     /* ---------- rede elétrica ---------- */
-    const poleZ = [120, 70, 20, -30, -80, -130, -180, -230];
+    const tLightMat = new THREE.MeshBasicMaterial({ color: 0xff2020 });
+    const tGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: U.glowTexture('rgba(255,60,60,1)', 'rgba(255,0,0,.35)'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    const T = { x: -140, z: -40, h: 55 };
     const poleX = -60, poleH = 11, wireY = 10.5, sag = 1.2;
-    const poles = new Merger();
+    const poleZ = [120, 70, 20, -30, -80, -130, -180, -230];
     const wireMat = new THREE.LineBasicMaterial({ color: 0x1a1a1a });
+    if (CITY) {
+    const poles = new Merger();
     poleZ.forEach((z) => {
       add({ type: 'frustum', x: poleX, z, y0: 0, y1: poleH, r0: 0.16, r1: 0.12, label: 'poste' });
       add({ type: 'box', minX: poleX - 1.2, maxX: poleX + 1.2, minY: poleH - 0.7, maxY: poleH - 0.5, minZ: z - 0.06, maxZ: z + 0.06, label: 'poste' });
@@ -113,15 +131,12 @@
     }
 
     /* ---------- torre com estais e luz vermelha ---------- */
-    const T = { x: -140, z: -40, h: 55 };
     add({ type: 'frustum', x: T.x, z: T.z, y0: 0, y1: T.h, r0: 2.2, r1: 0.5, label: 'torre' });
     mapItems.poles.push({ x: T.x, z: T.z, big: true });
     const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 2.2, T.h, 4, 12, true), new THREE.MeshLambertMaterial({ color: 0xc0392b, wireframe: true }));
     tower.position.set(T.x, T.h / 2, T.z); scene.add(tower);
-    const tLightMat = new THREE.MeshBasicMaterial({ color: 0xff2020 });
     const tLight = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 8), tLightMat);
     tLight.position.set(T.x, T.h + 0.3, T.z); scene.add(tLight);
-    const tGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: U.glowTexture('rgba(255,60,60,1)', 'rgba(255,0,0,.35)'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     tGlow.scale.set(6, 6, 1); tGlow.position.copy(tLight.position); scene.add(tGlow);
     for (let a = 0; a < 3; a++) {
       const ang = a * 2 * Math.PI / 3 + 0.4;
@@ -130,9 +145,10 @@
       mapItems.segs.push({ ax: T.x, az: T.z, bx: ax, bz: az });
       scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(T.x, 42, T.z), new THREE.Vector3(ax, 0, az)]), wireMat));
     }
+    } // fim: rede elétrica e torre (só na cidade)
 
     /* ---------- argolas ---------- */
-    const rings = RING_POINTS.map((p, i) => {
+    const rings = (CITY ? RING_POINTS : []).map((p, i) => {
       const prev = i === 0 ? [HOME.x, 0, HOME.z] : RING_POINTS[i - 1];
       const next = RING_POINTS[i + 1];
       let dx = p[0] - prev[0], dz = p[2] - prev[2];
@@ -154,7 +170,7 @@
     });
 
     /* ---------- alvos de pouso ---------- */
-    const pads = PADS.map((p) => {
+    const pads = (CITY ? PADS : []).map((p) => {
       const mesh = padMesh(p.x, p.y + 0.04, p.z, PAD_R, p.label, '#ffd23f', '#1d3557');
       mesh.visible = false;
       scene.add(mesh);
@@ -194,7 +210,7 @@
     const trees = [];
     let tries = 0;
     const NTREES = U.quality === 'leve' ? 140 : U.quality === 'medio' ? 210 : 280;
-    while (trees.length < NTREES && tries < 9000) {
+    while (CITY && trees.length < NTREES && tries < 9000) {
       tries++;
       const x = (R() - 0.5) * 560, z = (R() - 0.5) * 560;
       if (blocked(x, z)) continue;
@@ -209,11 +225,13 @@
       const pre = Sim.makeIndex(obstacles.slice()), Q = [];
       const lines = mapItems.lines.map((l) => l.pts);
       const nearLine = (x, z, d) => lines.some((pts) => { for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], ux = b[0] - a[0], uz = b[1] - a[1], L2 = ux * ux + uz * uz || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / L2)); if (Math.hypot(x - a[0] - ux * t, z - a[1] - uz * t) < d) return true; } return false; });
-      const NBIG = U.quality === 'leve' ? 220 : U.quality === 'medio' ? 360 : 520;
+      const NBIG = Math.round((U.quality === 'leve' ? 220 : U.quality === 'medio' ? 360 : 520) * (CITY ? 1 : 0.3));
       let nb = 0, tr = 0;
       while (nb < NBIG && tr < 20000) {
         tr++;
         const x = (R() - 0.5) * 1800, z = (R() - 0.5) * 1800;
+        if (!CITY && (x < War.AREA.x0 - 380 || x > War.AREA.x1 + 380 || z < War.AREA.z0 - 380 || z > War.AREA.z1 + 380)) continue; // mapa da guerra: só em volta dela
+        if (!WAR && x > War.HOLE.x0 - 4 && x < War.HOLE.x1 + 4 && z > War.HOLE.z0 - 4 && z < War.HOLE.z1 + 4 && R() < 0.6) continue; // sem a guerra: mata um pouco mais rala no lugar dela
         if (blocked(x, z) || (x > -40 && x < 300 && z > -300 && z < 260 && R() < 0.5)) continue;
         const rad = 3 + R() * 3;
         Sim.query(pre, x, z, rad + 4, Q);
@@ -233,17 +251,18 @@
 
     yield [0.9, 'Chamando as pessoas, os bichos e os carros'];
     /* ---------- movimento ---------- */
-    const life = Life.build(scene, add, {
+    const life = CITY ? Life.build(scene, add, {
       routes: city.routes.concat(town.routes), parked: city.parked.concat(town.parked),
       walkers: city.walkers.concat(farm.walkers, farm2.walkers, town.walkers, industry.walkers, park.walkers),
       truckRoutes: industry.truckRoutes, parkedTrucks: industry.parkedTrucks, farm,
-    });
+    }) : { update: none, dynamic: [] };
 
     park.attach(life);
 
     /* ---------- o que atrapalha a bússola (metal e corrente elétrica) ---------- */
     const magSources = [];
     const ms = (o) => magSources.push(Object.assign({ ph: magSources.length * 1.7 }, o));
+    if (CITY) {
     for (const x of [-20, 75, 170, 265]) ms({ x, y: 0, z: -287, bx: x, by: 30, bz: -287, rad: 2, r: 12, s: 1.0 }); // torres de alta tensão
     ms({ x: -20, y: 21, z: -287, bx: 265, by: 21, bz: -287, rad: 0, r: 12, s: 0.9 });                         // fios de alta tensão
     ms({ x: 108, y: 0, z: -432, bx: 108, by: 42, bz: -432, rad: 1, r: 12, s: 1.1 });                           // guindaste
@@ -256,6 +275,7 @@
     ms({ x: poleX, y: wireY, z: poleZ[0], bx: poleX, by: wireY, bz: poleZ[poleZ.length - 1], rad: 0, r: 4, s: 0.5 }); // rede elétrica da fazenda
     ms({ x: 312, y: 0, z: -123, bx: 312, by: 28, bz: -123, rad: 3, r: 8, s: 0.6 });                             // caixa d'água de aço
     farm2.magSources.forEach(ms);                                                                                // pivô e galpões da fazenda nova
+    }
 
     /* ---------- poeira: terra solta, plantações e estradas de terra ---------- */
     const dustR = mapItems.dusty.filter((d) => d.r == null), dustC = mapItems.dusty.filter((d) => d.r != null);
@@ -300,6 +320,7 @@
     }
     const spots = [];
     const spot = (id, name, x, z, heading) => { const p = findOpen(x, z, 2.5); if (p) spots.push({ id, name, x: +p.x.toFixed(1), z: +p.z.toFixed(1), heading }); };
+    if (CITY) {
     spot('base', 'Base inicial (H)', HOME.x, HOME.z, 0);
     spot('treino', 'Campo de treinamento (largada)', training.start.x, training.start.z, training.start.heading);
     spot('fazenda', 'Fazenda (terreiro)', -112, 62, 0);
@@ -308,11 +329,12 @@
     spot('pivo', 'Fazenda nova (ao lado do pivô)', -64, 492, -Math.PI / 2);
     spot('industria', 'Área industrial', 100, -335, 0);
     spot('cidade', 'Cidade pequena (praça)', 400, -35, 0);
+    }
     park.spots.forEach((p) => spot(p.id, p.name, p.x, p.z, p.heading));
     war.spots.forEach((p) => spot(p.id, p.name, p.x, p.z, p.heading));
     // laje do prédio mais alto do centro: o ponto da laje mais longe de antenas e aparelhos
     let tallest = null;
-    for (const o of obstacles) if (o.type === 'box' && o.label === 'prédio' && (!tallest || o.maxY > tallest.maxY)) tallest = o;
+    if (CITY) for (const o of obstacles) if (o.type === 'box' && o.label === 'prédio' && (!tallest || o.maxY > tallest.maxY)) tallest = o;
     if (tallest) {
       let best = null;
       for (let x = tallest.minX + 2; x <= tallest.maxX - 2; x += 1) for (let z = tallest.minZ + 2; z <= tallest.maxZ - 2; z += 1) {
@@ -358,7 +380,7 @@
       industry.update(dt, w);
       blink += dt;
       const on = (blink % 1.5) < 0.75;
-      tLightMat.color.setHex(on ? 0xff2020 : 0x550808);
+      tLightMat.color.setHex(on ? 0xff2020 : 0x550808); // (sem a torre no mapa da guerra: não faz nada)
       tGlow.material.opacity = on ? 1 : 0.1;
     }
 
@@ -367,9 +389,19 @@
     U.staticIndex = index;
     const gBuf = [];
     let lastDrone = null;
+    // mapa da guerra: a "base" é o primeiro lugar pronto da guerra (fora da cerca); o H e a biruta vão para lá
+    let home = HOME, pilot = PILOT;
+    if (!CITY && spots.length) {
+      const s0 = spots[0];
+      home = { x: s0.x, y: 0, z: s0.z, heading: s0.heading || 0 };
+      pilot = { x: home.x - Math.sin(home.heading) * 7, y: 1.7, z: home.z + Math.cos(home.heading) * 7 };
+      scene.add(padMesh(home.x, 0.015, home.z, 1.4, 'H', '#f2f2f2', '#2d2d2d'));
+      sock.group.position.set(home.x + 4, 0, home.z + 3);
+    }
+    const limit = CITY ? null : { x0: War.AREA.x0 - 250, x1: War.AREA.x1 + 250, z0: War.AREA.z0 - 250, z1: War.AREA.z1 + 250 };
     return {
-      war, extraDynamic: () => war.extraDynamic(lastDrone),
-      obstacles, index, dynamic: life.dynamic.concat(industry.dynamic, farm2.dynamic, park.dynamic, war.dynamic), rings, park, pads, home: HOME, pilot: PILOT, mapItems, windsock: sock, update, training, life, magSources,
+      map: U.map, limit, war, extraDynamic: () => war.extraDynamic(lastDrone),
+      obstacles, index, dynamic: life.dynamic.concat(industry.dynamic, farm2.dynamic, park.dynamic, war.dynamic), rings, park, pads, home, pilot, mapItems, windsock: sock, update, training, life, magSources,
       farm2, spots, isDusty, groundMesh: ground,
       groundY: (x, z, y) => Sim.groundY(Sim.query(index, x, z, 1, gBuf), x, z, y),
     };

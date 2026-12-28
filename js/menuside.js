@@ -23,20 +23,26 @@
     const sets = Array.from(document.querySelectorAll('#pSet .setsec')).map((d) => ({ t: d.dataset.name, run: () => showSet(d), when: d.dataset.fpv ? fpv : null }));
     sets.push({ t: 'Desempenho', s: 'Medir quadros por segundo', run: () => api.showPanel('pBench') });
     const help = Array.from(document.querySelectorAll('#pHelp .helptabs [data-help]')).map((b) => ({ t: b.textContent, run: () => { api.showPanel('pHelp'); b.click(); } }));
-    return [
-      { id: 'voar', ico: '✈', name: 'Voar', items: [
-        { t: 'Continuar voo', s: 'Voltar para onde parou', run: () => $('bResume').click(), when: () => api.started() },
-        { t: 'Voo livre', s: 'Escolha de onde decolar', run: () => $('bFree').click() },
-        { t: 'Drone FPV de ataque', s: 'Acro, ogiva, sem GPS', run: () => $('bFpv').click() },
-      ] },
-      { id: 'treino', ico: '◎', name: 'Treinos', items: EX.treino.map(exItem).filter(Boolean) },
-      { id: 'trab', ico: '⚒', name: 'Trabalhos', items: EX.trab.map(exItem).filter(Boolean) },
-      { id: 'guerra', ico: '⚔', name: 'Zona de guerra', items: EX.guerra.map(exItem).filter(Boolean) },
+    // celular: dois mapas (cidade e campo / zona de guerra); cada um mostra só o que existe nele
+    const M = U.map, CITY = M !== 'war', WAR = M !== 'city';
+    const voar = [
+      { t: 'Continuar voo', s: 'Voltar para onde parou', run: () => $('bResume').click(), when: () => api.started() },
+      { t: 'Voo livre', s: M === 'war' ? 'Na zona de guerra: escolha de onde decolar' : 'Escolha de onde decolar', run: () => $('bFree').click() },
+    ];
+    if (WAR) voar.push({ t: 'Drone FPV de ataque', s: 'Acro, ogiva, sem GPS', run: () => $('bFpv').click() });
+    if (M === 'city') voar.push({ t: 'Ir para a Zona de guerra', s: 'Abre o mapa da guerra (missões e voo livre)', run: () => api.switchMap('war') });
+    if (M === 'war') voar.push({ t: 'Ir para Cidade e campo', s: 'Abre o mapa da cidade, fazendas e parque', run: () => api.switchMap('city') });
+    const list = [{ id: 'voar', ico: '✈', name: M === 'war' ? 'Voar (guerra)' : 'Voar', items: voar }];
+    if (CITY) list.push({ id: 'treino', ico: '◎', name: 'Treinos', items: EX.treino.map(exItem).filter(Boolean) },
+      { id: 'trab', ico: '⚒', name: 'Trabalhos', items: EX.trab.map(exItem).filter(Boolean) });
+    if (WAR) list.push({ id: 'guerra', ico: '⚔', name: M === 'war' ? 'Missões de guerra' : 'Zona de guerra', items: EX.guerra.map(exItem).filter(Boolean) });
+    else list.push({ id: 'guerra', ico: '⚔', name: 'Zona de guerra', run: () => api.switchMap('war') });
+    return list.concat([
       { id: 'ajustes', ico: '⚙', name: 'Ajustes', items: sets },
       { id: 'manete', ico: '◉', name: 'Manete', run: () => api.showPanel('pPad') },
       { id: 'pilotos', ico: '☺', name: 'Pilotos', run: () => api.showPanel('pUser') },
       { id: 'ajuda', ico: '?', name: 'Ajuda', items: help },
-    ];
+    ]);
   }
 
   // separa a tela de ajustes em partes (cada título e o que vem embaixo dele)

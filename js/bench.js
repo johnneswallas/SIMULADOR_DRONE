@@ -4,13 +4,19 @@
      e quanto tempo o processador gasta em cada parte. Os resultados ficam guardados por nível de gráficos.
    - "Contador na tela": mostra os números ao vivo durante o voo. */
 (function () {
-  const PLACES = [
+  const ALL = [
     { name: 'Base', x: 0, z: 0 },
     { name: 'Cidade (centro)', x: 130, z: -145 },
     { name: 'Parque', x: -600, z: -300 },
     { name: 'Fazenda nova', x: 0, z: 380 },
     { name: 'Zona de guerra', x: 525, z: -475 },
   ];
+  // celular: cada mapa mede os seus lugares
+  const PLACES = U.map === 'war' ? [
+    { name: 'Guerra (centro)', x: 525, z: -475 },
+    { name: 'Guerra (trincheiras norte)', x: 430, z: -330 },
+    { name: 'Guerra (sul)', x: 640, z: -640 },
+  ] : U.map === 'city' ? ALL.slice(0, 4) : ALL;
   const WARM = 2, SECS = 8, KEY = 'simdrone.bench', KEY_OV = 'simdrone.fpsOverlay';
   const t = { world: 0, phys: 0, draw: 0 }; // ms gastos no quadro atual (main.js preenche)
   let api = null, run = null, last = 0, ovEl = null, ovOn = false, ov = null;
@@ -66,7 +72,7 @@
   }
   function finish(renderer) {
     const all = load();
-    all[U.quality] = { quando: new Date().toLocaleString('pt-BR'), dev: device(renderer), res: run.res };
+    all[U.quality + (U.map === 'war' ? ' (mapa da guerra)' : '')] = { quando: new Date().toLocaleString('pt-BR'), dev: device(renderer), res: run.res };
     try { localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) { /* sem armazenamento */ }
     run = null;
     api.cam(null);

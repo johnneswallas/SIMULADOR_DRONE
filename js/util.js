@@ -146,6 +146,9 @@
   // celular (app do Android ou navegador do telefone): menos gente e veículos, conforme o gráfico
   let PHONE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
   try { const f = localStorage.getItem('simdrone.phone'); if (f) PHONE = f === '1'; } catch (e) { /* sem armazenamento */ } // para testar no PC
+  /* mapa: no PC tudo junto ('all'); no celular a zona de guerra é um mapa separado ('city' ou 'war') */
+  let MAP = 'all';
+  if (PHONE) { MAP = 'city'; try { const st = JSON.parse(localStorage.getItem('simdrone.settings') || '{}'); if (st.map === 'war') MAP = 'war'; } catch (e) { /* sem armazenamento */ } }
   const CROWD = PHONE ? ({ alto: 0.5, medio: 0.4, leve: 0.3 }[QUAL] || 0.4) : 1;
   /* Fica com uma fração f de uma lista, espalhada (um sim, dois não...), sem esvaziar nenhum grupo.
      keep(x): os que nunca saem (missões, quem leva cachorro...). */
@@ -235,5 +238,5 @@
 
   // espera a tela se desenhar uma vez (com a janela escondida não há quadro: segue depois de 60 ms)
   const frame = () => new Promise((r) => { let ok = false; const go = () => { if (!ok) { ok = true; setTimeout(r, 0); } }; requestAnimationFrame(go); setTimeout(go, 60); });
-  window.U = { frame, rng, canvas, texture, glowTexture, mat, Merger, walls, top, TOD, canopy, blocked, separate, unstick, clearPath, freeTarget, quality: QUAL, phone: PHONE, crowd: CROWD, thin, staticIndex: null };
+  window.U = { frame, rng, canvas, texture, glowTexture, mat, Merger, walls, top, TOD, canopy, blocked, separate, unstick, clearPath, freeTarget, quality: QUAL, phone: PHONE, map: MAP, crowd: CROWD, thin, staticIndex: null };
 })();

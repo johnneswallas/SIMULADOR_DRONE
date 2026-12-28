@@ -1,12 +1,12 @@
 // De onde vêm os desenhos (draw calls) de um quadro, no modo celular. uso: node desenhos.js <qual> <x> <z>
 const puppeteer = require('puppeteer-core');
 (async () => {
-  const [qual, X, Z] = [process.argv[2] || 'leve', +(process.argv[3] || 0), +(process.argv[4] || 380)];
+  const [qual, X, Z, MAPA] = [process.argv[2] || 'leve', +(process.argv[3] || 0), +(process.argv[4] || 380), process.argv[5] || 'city'];
   const b = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new', args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
   const p = await b.newPage(); await p.setViewport({ width: 895, height: 393 });
   p.on('pageerror', e => console.log('PAGEERROR: ' + e.message));
   await p.goto(require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href, { timeout: 120000 });
-  await p.evaluate((q) => { localStorage.setItem('simdrone.phone', '1'); localStorage.setItem('simdrone.settings', JSON.stringify({ quality: q })); }, qual);
+  await p.evaluate((q, MAPA) => { localStorage.setItem('simdrone.phone', '1'); localStorage.setItem('simdrone.settings', JSON.stringify({ quality: q, map: MAPA })); }, qual, MAPA);
   await p.reload({ timeout: 120000 });
   await p.waitForFunction(() => window.__sim && !document.getElementById('load'), { timeout: 240000 });
   const r = await p.evaluate(async (X, Z) => {

@@ -18,7 +18,8 @@
 
   // confere um lugar: { ok, y, why, roof }
   function check(world, x, z) {
-    if (x < LIMIT.x0 || x > LIMIT.x1 || z < LIMIT.z0 || z > LIMIT.z1) return { ok: false, why: 'Fora da área do mapa' };
+    const L = world.limit || LIMIT; // mapa da guerra (celular): só a área dela
+    if (x < L.x0 || x > L.x1 || z < L.z0 || z > L.z1) return { ok: false, why: 'Fora da área do mapa' };
     const obs = world.obstacles;
     const y = Sim.groundY(obs, x, z, 600);
     if (y < 0.1 && Sim.waterAt(obs, x, z)) return { ok: false, y, why: 'Na água: o drone afundaria' };
@@ -92,7 +93,8 @@
     sel = i; target = { x: p.x, z: p.z }; view.s = Math.max(view.s, 2.2);
   }
   function open(cur) {
-    if (cur) { view.x = cur.x; view.z = cur.z; } else { view.x = 0; view.z = 0; }
+    const L = world.limit;
+    if (cur && (!L || (cur.x > L.x0 && cur.x < L.x1 && cur.z > L.z0 && cur.z < L.z1))) { view.x = cur.x; view.z = cur.z; } else { view.x = world.home.x; view.z = world.home.z; }
     view.s = 1.6; target = null; sel = -1; dirty = true;
     evaluate();
   }

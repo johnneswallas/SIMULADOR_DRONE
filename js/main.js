@@ -109,7 +109,7 @@
   const ar = { t0: 0, n: 0, good: 0 };
   function autoRes() {
     const now = performance.now();
-    if (!U.phone || !settings.autoRes || paused || Bench.running()) { ar.t0 = 0; if (resScale !== 1 && (!settings.autoRes || !U.phone)) { resScale = 1; renderer.setPixelRatio(pixelRatio()); resize(); } return; }
+    if (!U.phone || !settings.autoRes || paused || Bench.running()) { ar.t0 = 0; if (resScale !== 1 && (!settings.autoRes || !U.phone || Bench.running())) { resScale = 1; renderer.setPixelRatio(pixelRatio()); resize(); } return; }
     if (!ar.t0) { ar.t0 = now; ar.n = 0; return; }
     ar.n++;
     if (now - ar.t0 < 2000) return;
@@ -1213,7 +1213,7 @@
   // qualidade: precisa recarregar para montar o cenário de novo
   $('sQuality').value = settings.quality;
   // medição de desempenho (versão de celular)
-  $('bBench').addEventListener('click', () => Bench.begin({ start: startExercise, cam: (p, t) => { camOverride = p ? { p, t } : null; }, done: () => { openMenu(); showPanel('pBench'); } }));
+  $('bBench').addEventListener('click', () => Bench.begin({ start: (t) => { chosenSpot = null; startExercise(t); }, /* mede sempre decolando da base */ cam: (p, t) => { camOverride = p ? { p, t } : null; }, done: () => { openMenu(); showPanel('pBench'); } }));
   $('bFps').addEventListener('click', () => { $('bFps').textContent = 'Contador na tela: ' + (Bench.toggleOverlay() ? 'ligado' : 'desligado'); });
   $('bBenchCopy').addEventListener('click', () => {
     const txt = Bench.text();
@@ -1354,7 +1354,11 @@
   renderPilot();
   requestAnimationFrame(frame);
   $('bCrashReset').addEventListener('click', () => resetFlight()); // botão no aviso "O drone caiu"
-  MenuSide.init({ showPanel, started: () => started }); // menu em barra lateral (depois de montar a ajuda dos ajustes)
+  // celular: troca de mapa (cidade e campo / zona de guerra): guarda e recarrega com a tela de carregamento
+  if (U.map === 'war') $('sideHint').innerHTML = '<b>Mapa: Zona de guerra.</b> Escolha no menu ao lado: voo livre, missões de guerra, drone FPV ou ir para Cidade e campo.';
+  else if (U.map === 'city') $('sideHint').innerHTML = '<b>Mapa: Cidade e campo.</b> Escolha no menu ao lado: voo livre, treinos, trabalhos, ajustes ou ir para a Zona de guerra.';
+  const switchMap = (m) => { Profiles.flush(); settings.map = m; settings.spot = null; saveSettings(); location.reload(); };
+  MenuSide.init({ showPanel, started: () => started, switchMap }); // menu em barra lateral (depois de montar a ajuda dos ajustes)
   window.__sim = { scene, drone, env, settings, world, renderer, nav, applySettings, avoid, pilotFig, showPanel, goSpot, takePhoto: () => { photoReq = true; }, drop: () => dropBomb(), // para testes
     setView: (v) => { view = v; snapCamera(); }, cam: (p, t) => { camOverride = p ? { p, t } : null; }, start: startExercise, get gimbal() { return gimbal; }, set gimbal(v) { gimbal = v; } };
 })();
