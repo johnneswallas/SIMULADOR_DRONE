@@ -240,8 +240,9 @@
     const fixUV = (g) => { const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 8, p.getZ(i) / 8); return g; };
     scene.add(new THREE.Mesh(fixUV(asphalt.build()), new THREE.MeshLambertMaterial({ map: asphaltTex })));
     scene.add(new THREE.Mesh(dirt.build(), new THREE.MeshLambertMaterial({ color: 0x9c7b52 })));
-    scene.add(paint.mesh(new THREE.MeshLambertMaterial({ color: 0xf2f2f2 })));
-    scene.add(yellow.mesh(new THREE.MeshLambertMaterial({ color: 0xf2c230 })));
+    const pm = paint.mesh(new THREE.MeshLambertMaterial({ color: 0xf2f2f2 })), ym = yellow.mesh(new THREE.MeshLambertMaterial({ color: 0xf2c230 }));
+    pm.userData.paint = ym.userData.paint = true; // faixas: no celular somem aos poucos de longe
+    scene.add(pm); scene.add(ym);
     scene.add(walk.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
 
   }

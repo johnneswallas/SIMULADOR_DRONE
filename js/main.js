@@ -8,7 +8,7 @@
   const DEFAULTS = {
     stickMode: 2, wind: 4, windDir: 'rand', gust: 30, turb: true, collisions: 'crash', sensors: false,
     deadzone: 0.06, expo: 0.2, rthAlt: 100, maxAlt: 120, view: 'fpv', markDrone: true, showSticks: true, tod: 'day',
-    quality: U.quality, touch: 'auto', sight: 'auto',
+    quality: U.quality, touch: 'auto', sight: 'auto', sharp: 'normal',
     model: 'mini', speedsBy: {}, hud: 'full', gpsReal: 'real', linkReal: 'real',
     sound: 'real', spk: 'auto', volume: 70, beeps: true, batt: 'off', battMin: 0, battLow: 30, battRth: true,
     magReal: 'real', range: 1500, vidLag: 'real', maxDist: 0,
@@ -33,7 +33,10 @@
   const canvas = $('view');
   const QUAL = U.quality;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: QUAL === 'alto' });
-  renderer.setPixelRatio(QUAL === 'alto' ? Math.min(2, window.devicePixelRatio || 1) : QUAL === 'medio' ? 1 : 0.8);
+  // nitidez "alta": desenha com mais pontos (fica menos serrilhado, custa mais para a placa de vídeo)
+  const pixelRatio = () => (settings.sharp === 'alta' ? (QUAL === 'alto' ? Math.min(2.5, window.devicePixelRatio || 1) : QUAL === 'medio' ? 1.5 : 1.25)
+    : QUAL === 'alto' ? Math.min(2, window.devicePixelRatio || 1) : QUAL === 'medio' ? 1 : 0.8);
+  renderer.setPixelRatio(pixelRatio());
   const FAR = QUAL === 'alto' ? 4000 : QUAL === 'medio' ? 2500 : 1500, FOGK = QUAL === 'alto' ? 1 : QUAL === 'medio' ? 0.8 : 0.38;
   const SKY_R = Math.min(2600, FAR * 0.85), SK = SKY_R / 2600;
   const scene = new THREE.Scene();
@@ -109,8 +112,15 @@
 
   const preWorld = new Set(scene.children);
   const world = World.build(scene);
-  Batch.init(scene, scene.children.filter((o) => !preWorld.has(o))); // peças fixas do mapa viram lotes (menos chamadas de desenho)
+  const worldRoots = scene.children.filter((o) => !preWorld.has(o));
+  Batch.init(scene, worldRoots); // peças fixas do mapa viram lotes (menos chamadas de desenho)
   Lod.mergeLines(scene); // fios soltos viram poucos lotes
+  if (U.phone) { // celular: fios e faixas das ruas somem aos poucos de longe (de longe viram "escadinha")
+    const faded = new Set();
+    scene.children.forEach((o) => {
+      if ((o.userData.wires || o.userData.paint) && !faded.has(o.material)) { faded.add(o.material); Lod.fadeFar(o.material, o.userData.wires ? 60 : 45, o.userData.wires ? 140 : 110); }
+    });
+  }
   Lod.splitStatic(scene, [sky, world.groundMesh]); // malhas fixas grandes em pedaços de 200 m (só desenha o que está na tela e perto)
   Lod.sizeCull(scene, [sky, world.groundMesh]); // objetos pequenos somem quando ficam minúsculos na tela
   Exercises.init(scene, world);
@@ -708,6 +718,7 @@
   let wasAir = false, statT = 0, spotPad = null;
   const prevRaw = [];
   const dynBuf = [];
+  let matFrozen = false, matDeduped = false; const bootT = performance.now();
 
   function frame(now) {
     requestAnimationFrame(frame);
@@ -795,6 +806,11 @@
     Lod.setDrone(drone.pos, view === 'pilot' ? scene.fog.far + 80 : 120); // na vista do piloto a tela do controle mostra o que o drone vê
     Lod.update(camera, view === 'fpv' ? zoom : 1, scene.fog.far + 50, view !== 'pilot');
     Batch.update(dt); // perto detalhado, longe simplificado
+    // celular: objetos parados deixam de ter a matriz recalculada a cada quadro (3 s depois de abrir)
+    if (U.phone && !matFrozen && performance.now() - bootT > 3000) { matFrozen = true; Lod.freezeMatrices(worldRoots); }
+    Lod.checkMatrices(dt);
+    if (U.phone && !matDeduped && performance.now() - bootT > 6000) { matDeduped = true; Lod.dedupeMaterials(worldRoots); }
+    Lod.checkMaterials(dt);
     // o piloto (boneco) e, na visão do piloto, as mãos com o controle
     pilotFig.update(dt, world.pilot, drone.pos, view !== 'pilot');
     pilotFig.hands.visible = view === 'pilot' && settings.hands && started && !paused;
@@ -1169,6 +1185,8 @@
     else window.prompt('Copie o texto:', txt);
   });
   $('sQuality').addEventListener('change', () => { settings.quality = $('sQuality').value; saveSettings(); location.reload(); });
+  $('sSharp').value = settings.sharp;
+  $('sSharp').addEventListener('change', () => { settings.sharp = $('sSharp').value; saveSettings(); renderer.setPixelRatio(pixelRatio()); resize(); });
   $('sSight').value = settings.sight;
   $('sSight').addEventListener('change', () => { settings.sight = $('sSight').value; saveSettings(); setFog(TODS[U.TOD.mode]); });
   // velocidades de cada modo: sem teto; acima do real fica laranja e aparece o aviso com o máximo real

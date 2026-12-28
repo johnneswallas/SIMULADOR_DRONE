@@ -3,7 +3,30 @@
 (function () {
   'use strict';
   let ac = null, master, world, bus, lp, pan, noiseG, noiseF, whineG, motors = [], ready = false;
-  let out, spkIn; // saída do zumbido; entrada da correção para alto-falante de celular
+  let out, spkIn, loopSrc = null;
+  const LOOP_F = 200; // rotação de referência do laço gravado (Hz)
+  /* laço de 1 s com os 4 motores (199, 200, 201 e 202 Hz: o leve "batimento" entre eles fecha certinho em 1 s).
+     Cada motor: dente de serra (harmônicos até ~6 kHz), 2º e 3º harmônicos reforçados e o chiado do 4º (ESC). */
+  function motorLoop(sr) {
+    const n = sr, buf = new AudioBuffer({ length: n, numberOfChannels: 1, sampleRate: sr }), d = buf.getChannelData(0);
+    const parts = [];
+    for (let m = 0; m < 4; m++) {
+      const f = LOOP_F - 1 + m;
+      for (let k = 1; k * f < 6000; k++) {
+        let a = 0.07 * (2 / Math.PI) / k; // dente de serra
+        if (k === 2) a += 0.1; if (k === 3) a += 0.07; if (k === 4) a += 0.075;
+        parts.push([2 * Math.PI * k * f / sr, a, m * 1.7 + k * 0.9]);
+      }
+    }
+    for (const [w, a, ph] of parts) {
+      // recorrência do seno (rápida): s[i+1] = 2cos(w)s[i] - s[i-1]
+      const c2 = 2 * Math.cos(w); let s0 = Math.sin(ph - w), s1 = Math.sin(ph);
+      for (let i = 0; i < n; i++) { d[i] += a * s1; const s2 = c2 * s1 - s0; s0 = s1; s1 = s2; }
+    }
+    let pk = 0; for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(d[i]));
+    const k = 0.5 / pk; for (let i = 0; i < n; i++) d[i] *= k;
+    return buf;
+  } // saída do zumbido; entrada da correção para alto-falante de celular
   const st = { rpm: [0, 0, 0, 0], prevUp: null, prevYaw: 0, dop: 1, beepT: 0, vol: 0, spin: 0, was: false };
 
   function init() {
@@ -25,8 +48,14 @@
     const makeup = ac.createGain(); makeup.gain.value = 2;
     spkIn.connect(comp); comp.connect(makeup); makeup.connect(master);
     bus = ac.createGain(); bus.gain.value = 0; bus.connect(lp);
+    /* Celular: em vez de 16 osciladores ao vivo (pesado para o celular: o som falha e chia), o zumbido dos
+       4 motores é gerado uma vez num laço de 1 s e tocado em repetição; a rotação muda a velocidade do laço. */
+    if (U.phone) {
+      loopSrc = ac.createBufferSource(); loopSrc.buffer = motorLoop(ac.sampleRate); loopSrc.loop = true;
+      const lg = ac.createGain(); lg.gain.value = 1; loopSrc.connect(lg); lg.connect(bus); loopSrc.start();
+    }
     // 4 motores: dente de serra (zumbido) + seno no dobro (brilho); cada um gira um pouco diferente
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < (U.phone ? 0 : 4); i++) {
       const o1 = ac.createOscillator(); o1.type = 'sawtooth';
       const o2 = ac.createOscillator(); o2.type = 'sine';
       const g1 = ac.createGain(); g1.gain.value = 0.07;
@@ -118,12 +147,13 @@
     }
     st.dop += (dop - st.dop) * Math.min(1, dt / 0.1);
     const f0 = (s.model && s.model.hz) || 220;
-    for (let i = 0; i < 4; i++) {
+    if (loopSrc) set(loopSrc.playbackRate, Math.max(0.1, f0 * avg * st.dop / LOOP_F), 0.03);
+    for (let i = 0; i < motors.length; i++) {
       const f = Math.max(20, f0 * st.rpm[i] * motors[i].det * st.dop);
       set(motors[i].o1.frequency, f, 0.03); set(motors[i].o2.frequency, f * 2, 0.03); set(motors[i].o3.frequency, f * 4.1, 0.03); set(motors[i].o4.frequency, f * 3, 0.03);
     }
     let near = real ? Math.min(1, 2.5 / dist) : 1;          // som cai com a distância
-    if (st.spk && real) near = Math.max(near, Math.min(0.12, 3 / dist)); // celular: o drone longe ainda se ouve baixinho
+    if (st.spk && real) near = Math.max(near, Math.min(0.15, 4 / dist)); // celular: o drone longe ainda se ouve baixinho
     // mais empuxo = mais alto; parado ligado ainda é bem audível (o drone real é barulhento já na marcha lenta)
     const loud = Math.min(1.3, Math.max(avg * avg, motorsOn ? 0.42 * ease : 0));
     set(bus.gain, avg > 0.05 ? loud * near : 0, 0.05);
@@ -214,5 +244,5 @@
   window.Sound = { init, update, beep, crash, powerOn, shutter, get ready() { return ready; },
     ctx: () => (ready ? { ac, world } : null), lastSettings: () => st.lastS,
     _test: () => (ready ? { ac, master } : null),
-    debug: () => (ready ? { f: motors[0].o1.frequency.value, g: bus.gain.value, m: master.gain.value, lp: lp.frequency.value, state: ac.state } : null) };
+    debug: () => (ready ? { f: motors[0] ? motors[0].o1.frequency.value : loopSrc.playbackRate.value * LOOP_F, g: bus.gain.value, m: master.gain.value, lp: lp.frequency.value, state: ac.state } : null) };
 })();

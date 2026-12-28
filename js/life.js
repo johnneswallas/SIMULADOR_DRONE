@@ -356,13 +356,48 @@
 
     let booted = false; // a primeira atualização posiciona todos
     const isFrozen = (x, z) => booted && Lod.frozen(x, z); // além da neblina: parado
+    /* Quem anda em trajeto (carro na rua, pessoa na calçada/trilha) nunca para o "relógio": longe ele só
+       avança no caminho (uma soma); a cada meio segundo vê se chegou perto e volta a ser calculado por inteiro.
+       Assim cada um está sempre no ponto certo: sem fila na beira da neblina, sem sobrepor, sem faltar. */
+    let recheck = 0, doCheck = true;
+    const ONPATH = { line: 1, loop: 1, circle: 1 };
+    function pathAdvance(p, dt) {
+      const w = p.w;
+      if (w.kind === 'line') {
+        p.s += p.dir * p.speed * dt;
+        if (p.s < 0 || p.s > p.len) { p.s = Math.max(0, Math.min(p.len, p.s)); p.dir *= -1; }
+      } else if (w.kind === 'loop') p.s = ((p.s + p.dir * p.speed * dt) % p.len + p.len) % p.len;
+      else p.s += p.dir * p.speed / w.r * dt;
+    }
+    function pathPlace(p) { // posição no trajeto a partir de s (sem o desvio de lado)
+      const w = p.w;
+      if (w.kind === 'line') { const t = p.s / p.len; p.x = w.a[0] + (w.b[0] - w.a[0]) * t; p.z = w.a[1] + (w.b[1] - w.a[1]) * t; }
+      else if (w.kind === 'loop') {
+        let k = 1; while (k < w.cum.length - 1 && w.cum[k] < p.s) k++;
+        const a = w.pts[k - 1], b = w.pts[k % w.pts.length], L = w.cum[k] - w.cum[k - 1] || 1, t = (p.s - w.cum[k - 1]) / L;
+        p.x = a[0] + (b[0] - a[0]) * t - (b[1] - a[1]) / L * p.off; p.z = a[1] + (b[1] - a[1]) * t + (b[0] - a[0]) / L * p.off;
+      } else { p.x = w.x + Math.cos(p.s) * w.r; p.z = w.z + Math.sin(p.s) * w.r; }
+      p.px = p.x; p.pz = p.z; p.side = p.sideT = 0;
+    }
+    // carro/caminhão: true = longe (só o relógio andou)
+    function carFar(c, dt) {
+      c.s += c.speed * dt;
+      if (!booted) return false;
+      if (doCheck) {
+        if (c.fz) { const q = along(c.path, c.s); c.x = q.x; c.z = q.z; }
+        const f = Lod.frozen(c.x, c.z);
+        if (c.fz && !f) c.init = false; // volta já virado para o lado certo
+        c.fz = f;
+      }
+      return c.fz;
+    }
     function update(dt, drone) {
       time += dt;
+      recheck -= dt; doCheck = recheck <= 0; if (doCheck) recheck = 0.5;
       dr = drone && drone.rotor > 0.05 && drone.state !== 'off' && drone.state !== 'crashed' && drone.pos.y - (drone.groundY || 0) < 5 ? drone : null;
       // carros
       moving.forEach((c, i) => {
-        if (isFrozen(c.x, c.z)) return;
-        c.s += c.speed * dt;
+        if (carFar(c, dt)) return;
         const p = along(c.path, c.s);
         c.h = c.init ? angTo(c.h, p.h, Math.min(1, dt * 7)) : p.h; c.init = true;
         placeCar(i, p.x, p.z, c.h); c.x = p.x; c.z = p.z;
@@ -372,8 +407,7 @@
       carBody.instanceMatrix.needsUpdate = carCabin.instanceMatrix.needsUpdate = carRoof.instanceMatrix.needsUpdate = true;
       carWheel.instanceMatrix.needsUpdate = carLights.instanceMatrix.needsUpdate = beams.instanceMatrix.needsUpdate = true;
       tMoving.forEach((c, i) => {
-        if (isFrozen(c.x, c.z)) return;
-        c.s += c.speed * dt;
+        if (carFar(c, dt)) return;
         const p = along(c.path, c.s);
         c.h = c.init ? angTo(c.h, p.h, Math.min(1, dt * 4)) : p.h; c.init = true;
         placeTruck(i, p.x, p.z, c.h); c.x = p.x; c.z = p.z;
@@ -386,8 +420,13 @@
       // pessoas
       people.forEach((p, i) => {
         const w = p.w;
-        p.frozen = isFrozen(p.x, p.z);
-        if (p.frozen) return;
+        if (ONPATH[w.kind] && booted) {
+          if (doCheck) { if (p.frozen) pathPlace(p); p.frozen = Lod.frozen(p.x, p.z); }
+          if (p.frozen) { pathAdvance(p, dt); return; }
+        } else {
+          p.frozen = isFrozen(p.x, p.z);
+          if (p.frozen) return;
+        }
         p.moving = p.pause <= 0;
         if (p.pause > 0) p.pause -= dt;
         if (w.kind === 'line') {

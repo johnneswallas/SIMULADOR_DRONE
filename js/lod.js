@@ -152,10 +152,93 @@
     groups.forEach((g) => {
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(g.arr, 3));
       geo.computeBoundingSphere();
-      const m = new THREE.LineSegments(geo, g.mat); scene.add(m); n++;
+      const m = new THREE.LineSegments(geo, g.mat); m.userData.wires = true; scene.add(m); n++;
       const bs = geo.boundingSphere; chunks.push({ m, c: bs.center, r: bs.radius });
     });
     return n;
+  }
+  /* Objetos parados do mapa (casas, postes, placas...): o Three recalcula a matriz de cada objeto a cada quadro,
+     mesmo sem ele mudar. Depois de alguns segundos, os que não mudaram deixam de ser recalculados. A cada 0,25 s
+     confere todos: se algum mudou de posição, giro ou tamanho, volta a ser recalculado sempre. (Só no celular.) */
+  const fm = { list: [], st: null, t: 0, on: false };
+  function freezeMatrices(roots) {
+    const L = [];
+    roots.forEach((r) => r.traverse((o) => { if (o.matrixAutoUpdate && !o.isCamera && !o.isLight) L.push(o); }));
+    const st = new Float64Array(L.length * 10);
+    L.forEach((o, i) => {
+      o.updateMatrix(); o.matrixAutoUpdate = false;
+      const k = i * 10, p = o.position, q = o.quaternion, sc = o.scale;
+      st[k] = p.x; st[k + 1] = p.y; st[k + 2] = p.z; st[k + 3] = q.x; st[k + 4] = q.y; st[k + 5] = q.z; st[k + 6] = q.w; st[k + 7] = sc.x; st[k + 8] = sc.y; st[k + 9] = sc.z;
+    });
+    fm.list = L; fm.st = st; fm.on = true;
+    return L.length;
+  }
+  function checkMatrices(dt) {
+    if (!fm.on || (fm.t += dt) < 0.25) return;
+    fm.t = 0;
+    const L = fm.list, st = fm.st;
+    let w = 0;
+    for (let i = 0; i < L.length; i++) {
+      const o = L[i], k = i * 10, p = o.position, q = o.quaternion, sc = o.scale;
+      if (p.x !== st[k] || p.y !== st[k + 1] || p.z !== st[k + 2] || q.x !== st[k + 3] || q.y !== st[k + 4] || q.z !== st[k + 5] || q.w !== st[k + 6] || sc.x !== st[k + 7] || sc.y !== st[k + 8] || sc.z !== st[k + 9]) {
+        o.matrixAutoUpdate = true; o.updateMatrix(); o.matrixWorldNeedsUpdate = true; continue; // mexeu: volta ao normal (e sai da lista)
+      }
+      if (w !== i) { L[w] = o; st.copyWithin(w * 10, k, k + 10); }
+      w++;
+    }
+    L.length = w;
+  }
+  /* Materiais repetidos (mesmo tipo, cor, textura...) viram um só: menos troca de estado entre um desenho e outro.
+     O material comum é uma cópia nova (o jogo nunca mexe nela). Se o jogo mudar um material original depois
+     (cor, brilho, transparência: janela que acende, porta...), as peças dele voltam a usar o original. (Só no celular.) */
+  const md = { origs: [], t: 0 };
+  const hx = (c) => (c && c.getHex ? c.getHex() : -1);
+  const mState = (m) => hx(m.color) + '|' + hx(m.emissive) + '|' + m.emissiveIntensity + '|' + m.opacity + '|' + m.transparent + '|' + (m.map ? m.map.uuid : '') + '|' + m.visible + '|' + m.side + '|' + m.depthWrite + '|' + m.wireframe;
+  function dedupeMaterials(roots) {
+    const canon = new Map(), byOrig = new Map();
+    roots.forEach((r) => r.traverse((o) => {
+      if (!o.isMesh || Array.isArray(o.material) || o.userData.noBatch) return;
+      const m = o.material;
+      if (!/^Mesh(Lambert|Basic|Phong|Standard)Material$/.test(m.type)) return;
+      if (m.onBeforeCompile && m.onBeforeCompile.toString().length > 40) return;
+      const key = m.type + '|' + mState(m) + '|' + m.vertexColors + '|' + m.alphaTest + '|' + m.fog + '|' + m.depthTest + '|' + m.blending + '|' + m.flatShading + '|' +
+        (m.polygonOffset ? m.polygonOffsetFactor + '/' + m.polygonOffsetUnits : '') + '|' + (m.emissiveMap ? m.emissiveMap.uuid : '') + '|' + (m.alphaMap ? m.alphaMap.uuid : '') + '|' + m.toneMapped + '|' + m.colorWrite;
+      let c = canon.get(key); if (!c) canon.set(key, c = { mat: null, users: [] });
+      c.users.push(o);
+      let e = byOrig.get(m); if (!e) byOrig.set(m, e = { m, st: mState(m), meshes: [] });
+      e.meshes.push(o);
+    }));
+    let saved = 0;
+    canon.forEach((c) => {
+      const mats = new Set(c.users.map((o) => o.material));
+      if (mats.size < 2) return; // já é um só
+      c.mat = c.users[0].material.clone();
+      c.users.forEach((o) => { o.material = c.mat; });
+      saved += mats.size - 1;
+    });
+    md.origs = Array.from(byOrig.values()).filter((e) => e.meshes[0].material !== e.m);
+    return saved;
+  }
+  function checkMaterials(dt) {
+    if (!md.origs.length || (md.t += dt) < 0.5) return;
+    md.t = 0;
+    md.origs = md.origs.filter((e) => {
+      if (mState(e.m) === e.st) return true;
+      e.meshes.forEach((o) => { o.material = e.m; }); // o jogo mudou este material: as peças dele voltam a usá-lo
+      return false;
+    });
+  }
+  /* Some aos poucos com a distância (d0 → d1 metros): fios e faixas finas viram "escadinha" e piscam de longe
+     em tela de resolução baixa. Perto ficam iguais. */
+  function fadeFar(m, d0, d1) {
+    m.transparent = true;
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'varying float vFadeD;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vFadeD = -mvPosition.z;');
+      sh.fragmentShader = 'varying float vFadeD;\n' + sh.fragmentShader.replace('#include <fog_fragment>',
+        'gl_FragColor.a *= 1.0 - smoothstep(' + d0.toFixed(1) + ', ' + d1.toFixed(1) + ', vFadeD);\n#include <fog_fragment>');
+    };
+    m.customProgramCacheKey = () => 'fade' + d0 + '_' + d1;
+    m.needsUpdate = true;
   }
   /* registra uma malha já separada (ex.: um talhão) para sumir longe; maxD: some antes da neblina */
   function register(m, c, r, maxD) { chunks.push({ m, c, r, maxD }); }
@@ -272,5 +355,5 @@
     const g = new THREE.CylinderGeometry(r1, r0, h, sides, 1, true); g.translate(0, h / 2, 0); return g;
   }
 
-  window.Lod = { mergeLines, frozen, frozenArea, setDrone, sizeCull, sized, dyn, far, cam, make, update, trunk, groups, BASE, splitStatic, chunks, register, FAR_SMALL: { alto: 1e9, medio: 650, leve: 380 }[U.quality] || 650 };
+  window.Lod = { fadeFar, dedupeMaterials, checkMaterials, freezeMatrices, checkMatrices, frozenMatrices: () => fm.list.length, mergeLines, frozen, frozenArea, setDrone, sizeCull, sized, dyn, far, cam, make, update, trunk, groups, BASE, splitStatic, chunks, register, FAR_SMALL: { alto: 1e9, medio: 650, leve: 380 }[U.quality] || 650 };
 })();
