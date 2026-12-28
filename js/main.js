@@ -889,7 +889,7 @@
     updateMenuLive(inp);
     // menu com a manete (e o mapa de escolher o lugar)
     spotPad = null;
-    if (!Input.isCapturing()) MenuNav.update(inp, dt, { root: menu, settings, onBack: menuBack, custom: menuCustom });
+    if (!Input.isCapturing()) MenuNav.update(inp, dt, { root: menu, side: MenuSide.el(), settings, onBack: menuBack, custom: menuCustom });
     MenuNav.legend($('padLegend'), settings, inp.connected);
     Spots.frame(dt, spotPad);
     if (inp.raw) { prevRaw.length = 0; inp.raw.buttons.forEach((v) => prevRaw.push(v)); }
@@ -931,6 +931,7 @@
     if (id === 'pBench') { Bench.render($('benchOut')); $('bFps').textContent = 'Contador na tela: ' + (Bench.overlayOn() ? 'ligado' : 'desligado'); }
     if (id === 'pMain') renderPilot();
     MenuNav.focus(null);
+    MenuSide.panel(id);
   }
   function menuBack(id) {
     if (id === 'pMain') { if (started) closeMenu(); return; }
@@ -1297,6 +1298,7 @@
   openMenu();
   renderPilot();
   requestAnimationFrame(frame);
+  MenuSide.init({ showPanel, started: () => started }); // menu em barra lateral (depois de montar a ajuda dos ajustes)
   window.__sim = { scene, drone, env, settings, world, renderer, nav, applySettings, avoid, pilotFig, showPanel, goSpot, takePhoto: () => { photoReq = true; }, drop: () => dropBomb(), // para testes
     setView: (v) => { view = v; snapCamera(); }, cam: (p, t) => { camOverride = p ? { p, t } : null; }, start: startExercise, get gimbal() { return gimbal; }, set gimbal(v) { gimbal = v; } };
 })();

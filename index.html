@@ -225,6 +225,35 @@
   .gb.dp { color: #c9d4dc; border-radius: 5px; }
   body.padnav #menu .card { margin-bottom: 44px; max-height: calc(100vh - 76px); }
   @media (max-height: 500px) { #pSpot .sub { display: none; } #spotMap { height: calc(100vh - 170px); min-height: 140px; } .spotpresets { max-height: 62px; overflow: auto; } #pSpot h2 { margin-bottom: 6px; } }
+  /* menu em barra lateral */
+  #side { position: fixed; left: 0; top: 0; bottom: 0; width: 250px; z-index: 22; background: rgba(14, 19, 24, .97); border-right: 1px solid var(--line);
+    overflow-y: auto; padding: 10px 8px; display: flex; flex-direction: column; gap: 3px; transition: width .15s; }
+  body.withside #menu { padding-left: 266px; }
+  body.withside.sidemini #menu { padding-left: 70px; }
+  #side button { display: flex; align-items: center; gap: 10px; width: 100%; background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 8px 10px; }
+  #side button:hover { background: #1c2730; }
+  #side .shead i { font-style: normal; width: 22px; text-align: center; font-size: 17px; color: var(--acc); flex: none; }
+  #side .shead span { flex: 1; font-weight: 600; white-space: nowrap; }
+  #side .shead em { font-style: normal; color: var(--dim); }
+  #side .shead.open { background: #1c2730; }
+  #side .sitems { display: flex; flex-direction: column; gap: 2px; margin: 0 0 6px 18px; border-left: 2px solid #2b3a45; padding-left: 6px; }
+  #side .sitem { display: block; padding: 6px 10px; }
+  #side .sitem b { display: block; font-weight: 500; font-size: 14px; } #side .sitem small { display: block; color: var(--dim); font-size: 11.5px; }
+  #side .sitem.cur { background: #24323d; border-color: #3a4c58; }
+  #side.mini:not(.peek) { width: 54px; padding: 10px 4px; }
+  #side.mini:not(.peek) .shead span, #side.mini:not(.peek) .shead em, #side.mini:not(.peek) .sitems { display: none; }
+  #side.mini:not(.peek) .shead { justify-content: center; padding: 10px 0; }
+  #side.peek { box-shadow: 8px 0 24px rgba(0,0,0,.55); }
+  body.withside #pMain .grid > button:not(#bResume) { display: none; }
+  body.withside #pSet .setsec { display: none; } body.withside #pSet .setsec.on { display: block; }
+  body.withside #pSet .setsec > h3.sec:first-child, body.withside #pSet .setsec > .fpvset > h3.sec:first-child { margin-top: 0; }
+  body.withside .helptabs { display: none; }
+  .sidehint { color: var(--dim); margin-top: 10px; }
+  @media (max-height: 520px), (max-width: 700px) {
+    #side { width: 210px; padding: 6px 4px; } body.withside #menu { padding-left: 216px; } body.withside.sidemini #menu { padding-left: 56px; }
+    #side button { padding: 5px 8px; } #side .sitem { padding: 4px 8px; } #side .sitem b { font-size: 12.5px; } #side .sitem small { font-size: 10.5px; }
+    #side.mini:not(.peek) { width: 48px; }
+  }
   /* escolher de onde decolar */
   #spotMap { width: 100%; height: min(52vh, 460px); display: block; border-radius: 8px; background: #5d7d46; touch-action: none; cursor: grab; }
   .spotpresets { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
@@ -329,6 +358,7 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
     <h1>Simulador de Voo de Drone</h1>
     
     <div id="pilotLine"></div>
+    <p class="sidehint" id="sideHint">Escolha no menu ao lado: voo livre, treinos, trabalhos, zona de guerra e ajustes.</p>
     <div class="status" id="padStatus">Procurando manete…</div>
     <div class="grid">
       <button class="big primary" id="bResume" style="display:none"><b>▶ Continuar voo</b><span>Voltar para onde parou</span></button>
@@ -634,6 +664,7 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
 <script src="js/input.js"></script>
 <script src="js/profiles.js"></script>
 <script src="js/menunav.js"></script>
+<script src="js/menuside.js"></script>
 <script src="js/util.js"></script>
 <script src="js/lod.js"></script>
 <script src="js/batch.js"></script>

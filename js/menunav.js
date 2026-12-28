@@ -103,14 +103,14 @@
     st.prev = raw.slice();
     const panel = visiblePanel(ctx.root);
     if (!panel || !inp.connected) { setFocus(null); return; }
-    const list = focusables(panel);
+    const list = focusables(panel).concat(ctx.side ? focusables(ctx.side) : []); // barra lateral do menu também
     if (st.el && (!list.includes(st.el))) setFocus(null);
     const d = dirs(inp);
     const k = d.x || d.y ? d.x + ',' + d.y : null;
     const go = repeat(k, dt);
     if (ctx.custom && ctx.custom(panel, inp, dt, { ok: okE, back: backE, dir: go ? d : null })) return;
     if (backE) { ctx.onBack(panel.id); return; }
-    if (!st.el) { if (go || okE) setFocus(panel.querySelector('button.primary:not([style*="none"])') || panel.querySelector('.grid button:not([style*="none"])') || list[0]); return; }
+    if (!st.el) { if (go || okE) setFocus(list.find((e) => e.matches('button.primary')) || list.find((e) => e.closest('.grid')) || list[0]); return; }
     if (okE) { confirm(st.el); return; }
     if (go) {
       if (d.x && changeValue(st.el, d.x)) return;
