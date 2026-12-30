@@ -1,9 +1,9 @@
 {
- "n": 16,
- "nome": "7.9",
- "commit": "88a8fc1cf105bc6573d486a61db2fe6ecdeb0d29",
+ "n": 17,
+ "nome": "8.0",
+ "commit": "e3e2381f6794ac4e1386a72efaa034962c9db34c",
  "nativo": 2,
- "notas": "botão de atualizar pelo GitHub",
+ "notas": "som do drone novo no celular (Hélice), som mais leve para o processador",
  "arquivos": [
   "index.html",
   "js/audio.js",
