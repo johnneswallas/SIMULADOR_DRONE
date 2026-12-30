@@ -248,5 +248,9 @@
     { id: 'war', name: 'Zona de guerra', s: 'Trincheiras, tanques e antiaéreas', ex: ['free', 'fpv', 'recon', 'strike', 'armor', 'infil'] },
   ];
   const mapOf = (t) => { const m = MAPS.find((x) => t !== 'free' && x.ex.indexOf(t) >= 0); return m ? m.id : null; };
-  window.U = { dens: DENS, MAPS, mapOf, frame, rng, canvas, texture, glowTexture, mat, Merger, walls, top, TOD, canopy, blocked, separate, unstick, clearPath, freeTarget, quality: QUAL, phone: PHONE, map: MAP, crowd: CROWD, thin, staticIndex: null };
+  /* aparece? kind: 'people' | 'cars' | 'animals'; target: é alvo de missão (só aparece em 0% se uma missão estiver rodando) */
+  const see = (kind, target) => DENS[kind] > 0 || (!!target && U.missionOn);
+  // mostra/esconde peça por peça (a junção de peças do celular só percebe a peça sumindo, não o grupo); só quando muda
+  const showAll = (g, on) => { if (g.userData.shown === on) return; g.userData.shown = on; g.traverse((o) => { if (o !== g) o.visible = on; }); };
+  window.U = { dens: DENS, see, showAll, missionOn: false, MAPS, mapOf, frame, rng, canvas, texture, glowTexture, mat, Merger, walls, top, TOD, canopy, blocked, separate, unstick, clearPath, freeTarget, quality: QUAL, phone: PHONE, map: MAP, crowd: CROWD, thin, staticIndex: null };
 })();

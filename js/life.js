@@ -197,8 +197,9 @@
 
     /* ================= pessoas ================= */
     // no celular, menos gente; ficam sempre os de lugar fixo (balanço, gangorra...), quem leva cachorro e o corredor das missões
-    // gente: o padrão do gráfico × o ajuste de quantidade (as que as missões usam sempre ficam)
-    const walkers = U.thin(data.walkers, U.crowd * U.dens.people, (w) => w.kind === 'fixed' || w.jogger || w.dog || w.pair || w.keep);
+    // gente: o padrão do gráfico × o ajuste de quantidade. O corredor (alvo da filmagem) sempre existe,
+    // mas em 0% só aparece durante uma missão
+    const walkers = U.thin(data.walkers, U.crowd * U.dens.people, (w) => w.jogger);
     const NP = walkers.length;
     const torsoGeo = new THREE.SphereGeometry(1, 14, 10);
     const headGeo = new THREE.SphereGeometry(0.115, 14, 10);
@@ -421,6 +422,12 @@
       // pessoas
       people.forEach((p, i) => {
         const w = p.w;
+        if (w.jogger && !U.see('people', true)) { // 0% de pessoas em voo livre: some (sem colisão)
+          if (!p.hid) { p.hid = true; [[pTorso, i], [pHead, i], [pHair, i], [pLeg, i * 2], [pLeg, i * 2 + 1], [pArm, i * 2], [pArm, i * 2 + 1]].forEach(([m, j]) => m.setMatrixAt(j, ZERO4)); }
+          p.obs.y0 = -60; p.obs.y1 = -59; Sim.addBounds(p.obs);
+          if (ONPATH[w.kind]) pathAdvance(p, dt);
+          return;
+        }
         if (ONPATH[w.kind] && booted) {
           if (doCheck) { if (p.frozen) pathPlace(p); p.frozen = Lod.frozen(p.x, p.z); }
           if (p.frozen) { pathAdvance(p, dt); return; }

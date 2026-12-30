@@ -275,6 +275,10 @@
       { const p = streetAt(stS);
         place(st, p.x, p.y, p.z, p.yaw, p.ang, p.grind ? 0.25 : 0, p.pop ? 0.55 : p.grind ? 0.4 : 0.2);
         if (p.y < 0.01 && !p.ang && (time % 3) < 0.6) st.r.userData.legs[0].rotation.x = Math.sin(time * 9) * 0.6; }
+      // ajuste de pessoas em 0%: somem (os do bowl são alvo da filmagem: aparecem durante a missão)
+      const showT = U.see('people', true), showO = U.see('people');
+      bowlers.forEach((s) => { U.showAll(s.g, showT); if (!showT) { s.col.y = -50; Sim.addBounds(s.col); } });
+      for (const s of [qp, st]) { U.showAll(s.g, showO); if (!showO) { s.col.y = -50; Sim.addBounds(s.col); } }
     }
     const targets = { skater: () => { const s = bowlers.find((q) => q.ride) || bowlers[0]; return { x: s.x, y: s.y + 1, z: s.z, label: 'Skatista no bowl' }; } };
     const excl = [{ x: SK.x, z: SK.z, r: 30 }];

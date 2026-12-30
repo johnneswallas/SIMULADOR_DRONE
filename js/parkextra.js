@@ -6,6 +6,7 @@
   const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
 
   // pessoa simples (para a bicicleta e o skate): tronco, cabeça, braços e pernas
+  const pedRiders = []; // quem pedala os pedalinhos (somem com 0% de pessoas)
   function rider(shirt, pants, helmet) {
     const g = new THREE.Group();
     const skin = lam(0xe0b48a), sh = lam(shirt), pa = lam(pants);
@@ -59,7 +60,7 @@
       for (const [x, z] of [[-0.62, 0.6], [0.62, 0.6], [-0.62, -0.8], [0.62, -0.8]]) { const p = new THREE.Mesh(BOX, lam(0xdddddd)); p.scale.set(0.05, 1.3, 0.05); p.position.set(x, 1.3, z); g.add(p); }
     }
     const legs = [];
-    for (const s of [-0.3, 0.3]) { const p = rider(shirt, 0x34495e); p.scale.setScalar(0.85); p.position.set(s, 0.1, -0.2); p.userData.legs.forEach((l) => { l.rotation.x = -1.3; legs.push(l); }); g.add(p); }
+    for (const s of [-0.3, 0.3]) { const p = rider(shirt, 0x34495e); p.scale.setScalar(0.85); p.position.set(s, 0.1, -0.2); p.userData.legs.forEach((l) => { l.rotation.x = -1.3; legs.push(l); }); g.add(p); pedRiders.push(p); }
     return { g, legs };
   }
   function buildPedalos(scene, dynamic, o) {
@@ -215,6 +216,9 @@
         c.col.x = c.x; c.col.z = c.z;
       }
       pedal.update(dt, t);
+      // ajuste de pessoas em 0%: somem (o ciclista de amarelo é alvo da filmagem: aparece durante a missão)
+      cyclists.forEach((c, i) => { const on = U.see('people', i === 0); U.showAll(c.g, on); c.col.y = on ? 1 : -50; Sim.addBounds(c.col); });
+      const pr = U.see('people'); pedRiders.forEach((p) => { if (p.userData.shown !== pr) { p.userData.shown = pr; p.visible = pr; p.traverse((o) => { o.visible = pr; }); } });
     }
     const targets = {
       cyclist: () => ({ x: cyclists[0].x, y: 1.2, z: cyclists[0].z, label: 'Ciclista (camisa amarela)' }),

@@ -740,7 +740,7 @@
     const headingOf = (dx, dz) => Math.atan2(dx, -dz);
     const angTo = (a, b, k) => a + Sim.angDiff(b, a) * k;
     const instParts = (parts, n, colors) => parts.map((p) => {
-      const m = new THREE.InstancedMesh(p.geo, p.mat || M(0xffffff), Math.max(1, n)); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (n > 0) Lod.dyn(m); scene.add(m);
+      const m = new THREE.InstancedMesh(p.geo, p.mat || M(0xffffff), Math.max(1, n)); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (n > 0) Lod.dyn(m); else m.count = 0; scene.add(m);
       if (p.tint && colors) for (let i = 0; i < n; i++) m.setColorAt(i, new THREE.Color(colors[i % colors.length]));
       return Object.assign({ mesh: m }, p);
     });
@@ -775,7 +775,7 @@
       }
       return q;
     };
-    const NPD = U.quality === 'leve' ? 4 : 6, ND = NPD + 5;
+    const NPD = U.quality === 'leve' ? 4 : 6, ND = Math.round((NPD + 5) * U.dens.animals); // × ajuste de bichos (0% = nenhum)
     const dogCols = [0xc89b5c, 0x3a2a1e, 0xf1e6d0, 0x8a5a2b, 0x222222, 0xd9b07a];
     const dogParts = instParts([
       { geo: SPH, x: 0, y: 0.5, z: 0, sx: 0.17, sy: 0.17, sz: 0.36, tint: true },
@@ -802,7 +802,8 @@
     }
 
     /* ---- pombos no chão (voam quando o drone chega) ---- */
-    const NPP = Math.round(24 * AQ + 6), NPS = Math.round(8 * AQ + 2), NPG = NPP + NPS * SITES.length;
+    const A0 = U.dens.animals > 0 ? 1 : 0; // 0% de bichos: nenhum
+    const NPP = Math.round(24 * AQ + 6 * A0), NPS = Math.round(8 * AQ + 2 * A0), NPG = NPP + NPS * SITES.length;
     const pigParts = instParts([
       { geo: SPH, x: 0, y: 0.16, z: 0, sx: 0.09, sy: 0.08, sz: 0.15, tint: true },
       { geo: SPH, x: 0, y: 0.26, z: -0.12, sx: 0.05, sy: 0.05, sz: 0.05, mat: M(0x5d6b7a) },
@@ -821,8 +822,8 @@
     /* ---- pássaros voando em círculos sobre as árvores ---- */
     // bandos pelo mapa todo (menos na zona de guerra): [x, z, altura mínima] — mais alto onde tem prédio/chaminé
     const FLOCKS = [[0, 0, 32], [-240, -245, 32], [-112, 62, 34], [-8, 338, 38], [40, 420, 38], [-64, 492, 32], [100, -335, 60], [400, -35, 72], [200, 200, 30], [-300, 150, 30], [150, -550, 30], [600, 150, 30], [-200, 650, 30], [-950, -300, 30], [900, -900, 30]];
-    const NPARK = Math.round(8 * AQ + 2), PER = AQ < 0.7 ? 2 : 3;
-    const NB = NPARK + FLOCKS.length * PER;
+    const NPARK = Math.round(8 * AQ + 2 * A0), PER = AQ < 0.7 ? 2 : 3;
+    const NB = NPARK + FLOCKS.length * PER * A0; // bandos pelo mapa: também somem com 0% de bichos
     const birdParts = instParts([
       { geo: SPH, x: 0, y: 0, z: 0, sx: 0.12, sy: 0.1, sz: 0.3, tint: true },
       { geo: wingG, x: 0.06, y: 0.02, z: 0, sx: 0.65, sz: 0.55, tint: true, wing: 1 },
@@ -838,7 +839,7 @@
     birds.forEach((b) => dynamic.push(b.obs));
 
     /* ---- patos no lago ---- */
-    const NK = Math.round(8 * AQ + 2);
+    const NK = Math.round(8 * AQ + 2 * A0);
     const duckParts = instParts([
       { geo: SPH, x: 0, y: 0.12, z: 0, sx: 0.16, sy: 0.12, sz: 0.26, tint: true },
       { geo: SPH, x: 0, y: 0.32, z: -0.2, sx: 0.08, sy: 0.08, sz: 0.09, mat: M(0x1f6b3a) },

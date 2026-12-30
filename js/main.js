@@ -400,6 +400,7 @@
     if (window.Missions) Missions.fresh();
     if (need && settings.model !== need) { settings.model = need; lastModel = need; saveSettings(); const sel = $('sModel'); if (sel) sel.value = need; HUD.toast('Drone trocado para ' + Sim.MODELS[need].short + ' para esta missão', 3); }
     Exercises.start(t, world);
+    U.missionOn = t !== 'free'; // em 0%, o que é alvo de missão só aparece durante a missão
     view = settings.view;
     resetFlight();
     started = true;
