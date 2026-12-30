@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   let ac = null, master, world, bus, lp, pan, noiseG, noiseF, whineG, motors = [], ready = false;
-  let out, spkIn, loopSrc = null, finalOut = null;
+  let out, spkIn, loopSrc = null, loopG = null, oscBus = null, variant = '', finalOut = null;
   const LOOP_F = 200; // rotação de referência do laço gravado (Hz)
   /* laço de 1 s com os 4 motores (199, 200, 201 e 202 Hz: o leve "batimento" entre eles fecha certinho em 1 s).
      Cada motor: dente de serra (harmônicos até ~6 kHz), 2º e 3º harmônicos reforçados e o chiado do 4º (ESC). */
@@ -31,6 +31,56 @@
     let pk = 0; for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(d[i]));
     const k = 0.5 / pk; for (let i = 0; i < n; i++) d[i] *= k;
     return buf;
+  }
+  /* Som "Hélice" (laço de 2 s): como soa um drone de verdade de perto. Além dos tons de cada motor (que oscilam
+     de leve, cada harmônico no seu ritmo, como o ar mexendo), o chiado do ar cortado pelas pás, pulsando na
+     frequência de passagem delas: é esse "zumbido soprado" que faz o som de drone e não de buzina. O chiado fica
+     entre ~500 Hz e 4 kHz, a faixa que o alto-falante do celular toca bem. Tudo fecha certinho em 2 s. */
+  function heliceLoop(sr) {
+    const T = 2, n = sr * T, buf = new AudioBuffer({ length: n, numberOfChannels: 1, sampleRate: sr }), d = buf.getChannelData(0);
+    const tone = new Float32Array(n), noise = new Float32Array(n), env = new Float32Array(n);
+    const am = []; // tabelas de oscilação lenta (0,5 a 6 Hz: múltiplos de 1/T para fechar o laço)
+    for (let m = 0; m < 12; m++) { const r = (1 + m) / T, t = new Float32Array(n), ph = m * 2.1; for (let i = 0; i < n; i++) t[i] = Math.sin(2 * Math.PI * r * i / sr + ph); am.push(t); }
+    let seed = 12345; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    for (let mo = 0; mo < 4; mo++) {
+      const f = LOOP_F - 1 + mo;
+      for (let k = 1; k * f < 4000; k++) {
+        const hf = k * f;
+        let a = k === 1 ? 0.025 : 0.06 / Math.pow(k, 0.55);
+        if (k >= 2 && k <= 5) a *= 1.4;
+        if (hf > 2500) a *= Math.pow(1 - (hf - 2500) / 1500, 2);
+        const tab = am[Math.floor(rnd() * 12)], dep = 0.25 + 0.3 * rnd(), w = 2 * Math.PI * hf / sr, c2 = 2 * Math.cos(w);
+        const ph0 = rnd() * 2 * Math.PI; let s0 = Math.sin(ph0 - w), s1 = Math.sin(ph0);
+        for (let i = 0; i < n; i++) { tone[i] += a * (1 + dep * tab[i]) * s1; const s2 = c2 * s1 - s0; s0 = s1; s1 = s2; }
+      }
+      // pulso da passagem das pás deste motor (2 pás: o tom 1 já é a passagem): mais forte e estreito = mais "zumbido"
+      const ph = mo * 1.3;
+      for (let i = 0; i < n; i++) { const c = 0.5 + 0.5 * Math.sin(2 * Math.PI * f * i / sr + ph); env[i] += c * c * c; }
+    }
+    // chiado: ruído branco filtrado de forma circular (passa duas vezes para emendar o fim com o começo)
+    for (let i = 0; i < n; i++) noise[i] = rnd() * 2 - 1;
+    const pole = (fc) => Math.exp(-2 * Math.PI * fc / sr);
+    const lpK = pole(3800), hpK = pole(550);
+    let y = 0; for (let pass = 0; pass < 2; pass++) for (let i = 0; i < n; i++) { y = noise[i] * (1 - lpK) + y * lpK; if (pass) noise[i] = y; }
+    let lo = 0; for (let pass = 0; pass < 2; pass++) for (let i = 0; i < n; i++) { lo = noise[i] * (1 - hpK) + lo * hpK; if (pass) noise[i] = noise[i] - lo; }
+    let tr = 0, nr = 0;
+    for (let i = 0; i < n; i++) { noise[i] *= 0.35 + 0.65 * env[i] / 4 * 2.2; tr += tone[i] * tone[i]; nr += noise[i] * noise[i]; }
+    const nk = Math.sqrt(tr / nr) * 0.8; // chiado um pouco abaixo dos tons
+    let pk = 0; for (let i = 0; i < n; i++) { d[i] = tone[i] + noise[i] * nk; pk = Math.max(pk, Math.abs(d[i])); }
+    const k = 0.5 / pk; for (let i = 0; i < n; i++) d[i] *= k;
+    return buf;
+  }
+  // escolhe o som do motor: 'helice' (laço novo), 'tom' (celular: laço antigo; PC: osciladores ao vivo)
+  function setVariant(v) {
+    if (v === variant) return;
+    variant = v;
+    if (loopSrc) { try { loopSrc.stop(); loopSrc.disconnect(); } catch (e) { /* já parou */ } loopSrc = null; }
+    const useLoop = v === 'helice' || U.phone;
+    if (oscBus) oscBus.gain.value = useLoop ? 0 : 1;
+    if (useLoop) {
+      loopSrc = ac.createBufferSource(); loopSrc.buffer = v === 'helice' ? heliceLoop(ac.sampleRate) : motorLoop(ac.sampleRate); loopSrc.loop = true;
+      loopSrc.connect(loopG); loopSrc.start();
+    }
   } // saída do zumbido; entrada da correção para alto-falante de celular
   const st = { rpm: [0, 0, 0, 0], prevUp: null, prevYaw: 0, dop: 1, beepT: 0, vol: 0, spin: 0, was: false };
 
@@ -49,7 +99,7 @@
       const pre = ac.createGain(); pre.gain.value = 0.9;
       const sh = ac.createWaveShaper(), N = 2048, cv = new Float32Array(N);
       for (let i = 0; i < N; i++) { const x = (i / (N - 1)) * 2 - 1; cv[i] = Math.tanh(1.6 * x) / Math.tanh(1.6); }
-      sh.curve = cv; sh.oversample = '2x';
+      sh.curve = cv; sh.oversample = 'none'; // sem sobreamostragem: menos trabalho para o celular
       hp.connect(pre); pre.connect(sh); sh.connect(ac.destination); finalOut = sh;
       dest = hp;
     }
@@ -68,10 +118,8 @@
     bus = ac.createGain(); bus.gain.value = 0; bus.connect(lp);
     /* Celular: em vez de 16 osciladores ao vivo (pesado para o celular: o som falha e chia), o zumbido dos
        4 motores é gerado uma vez num laço de 1 s e tocado em repetição; a rotação muda a velocidade do laço. */
-    if (U.phone) {
-      loopSrc = ac.createBufferSource(); loopSrc.buffer = motorLoop(ac.sampleRate); loopSrc.loop = true;
-      const lg = ac.createGain(); lg.gain.value = 1; loopSrc.connect(lg); lg.connect(bus); loopSrc.start();
-    }
+    loopG = ac.createGain(); loopG.gain.value = 1; loopG.connect(bus);
+    if (!U.phone) { oscBus = ac.createGain(); oscBus.gain.value = 1; oscBus.connect(bus); }
     // 4 motores: dente de serra (zumbido) + seno no dobro (brilho); cada um gira um pouco diferente
     for (let i = 0; i < (U.phone ? 0 : 4); i++) {
       const o1 = ac.createOscillator(); o1.type = 'sawtooth';
@@ -79,13 +127,13 @@
       const g1 = ac.createGain(); g1.gain.value = 0.07;
       const g2 = ac.createGain(); g2.gain.value = 0.05;
       const g4 = ac.createGain(); g4.gain.value = 0; // 3º harmônico: só no alto-falante do celular
-      const o4 = ac.createOscillator(); o4.type = 'sine'; o4.connect(g4); g4.connect(bus);
-      o1.connect(g1); g1.connect(bus); o2.connect(g2); g2.connect(bus);
+      const o4 = ac.createOscillator(); o4.type = 'sine'; o4.connect(g4); g4.connect(oscBus);
+      o1.connect(g1); g1.connect(oscBus); o2.connect(g2); g2.connect(oscBus);
       o1.frequency.value = 100; o2.frequency.value = 200;
       // chiado agudo do controlador do motor (ESC) e da passagem das pás: é o que mais se ouve do drone parado ligado
       const o3 = ac.createOscillator(); o3.type = 'triangle';
       const g3 = ac.createGain(); g3.gain.value = 0.022;
-      o3.connect(g3); g3.connect(bus);
+      o3.connect(g3); g3.connect(oscBus);
       o1.frequency.value = 100; o2.frequency.value = 200; o3.frequency.value = 600;
       o4.frequency.value = 300;
       o1.start(); o2.start(); o3.start(); o4.start();
@@ -120,6 +168,7 @@
     const S = s.settings, d = s.drone, dt = s.dt;
     st.lastS = S;
     const on = S.sound !== 'off' && !s.paused;
+    setVariant(S.motorSnd === 'helice' || S.motorSnd === 'tom' ? S.motorSnd : (U.phone ? 'helice' : 'tom'));
     set(master.gain, on ? (S.volume / 100) : 0, 0.08);
     set(world.gain, on ? (S.volume / 100) * 0.8 : 0, 0.08);
     if (!on) return;
@@ -271,5 +320,5 @@
   window.Sound = { init, update, beep, crash, powerOn, shutter, get ready() { return ready; },
     ctx: () => (ready ? { ac, world } : null), lastSettings: () => st.lastS,
     _test: () => (ready ? { ac, master, final: finalOut || master } : null),
-    debug: () => (ready ? { f: motors[0] ? motors[0].o1.frequency.value : loopSrc.playbackRate.value * LOOP_F, g: bus.gain.value, m: master.gain.value, lp: lp.frequency.value, state: ac.state, bad: st.bad || 0 } : null) };
+    debug: () => (ready ? { variant, f: loopSrc ? loopSrc.playbackRate.value * LOOP_F : motors[0].o1.frequency.value, g: bus.gain.value, m: master.gain.value, lp: lp.frequency.value, state: ac.state, bad: st.bad || 0 } : null) };
 })();

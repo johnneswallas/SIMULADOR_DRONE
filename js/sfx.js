@@ -22,7 +22,8 @@
   };
   const sources = [];
   let ac = null, out = null, noiseBuf = null, waves = {}, voices = [], ready = false;
-  let MAXV = U.quality === 'leve' ? 4 : U.quality === 'medio' ? 6 : 8;
+  // cada voz são ~5 osciladores e 3 ruídos: no celular, poucas (o som falha e estala com o processador cheio)
+  let MAXV = U.phone ? (U.quality === 'alto' ? 3 : 2) : U.quality === 'leve' ? 4 : U.quality === 'medio' ? 6 : 8;
   let assignT = 0, lastL = { x: 0, y: 0, z: 0 };
 
   function source(kind, obj) {
@@ -60,7 +61,8 @@
     v.lp = ac.createBiquadFilter(); v.lp.type = 'lowpass'; v.lp.frequency.value = 1500;
     v.pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
     v.lp.connect(v.gain);
-    if (v.pan) { v.gain.connect(v.pan); v.pan.connect(out); } else v.gain.connect(out);
+    if (v.pan) v.gain.connect(v.pan);
+    v.tail = v.pan || v.gain; v.linked = false; v.offT = 0; // só fica ligada à saída enquanto toca (desligada, não gasta)
     // motor: explosões (onda rica) + meia ordem (irregularidade do virabrequim)
     v.eng = ac.createOscillator(); v.eng.setPeriodicWave(waves.gas);
     v.half = ac.createOscillator(); v.half.type = 'triangle';
@@ -87,7 +89,9 @@
     [v.eng, v.half, v.wob, v.tb, v.trk].forEach((o) => o.start());
     return v;
   }
-  function free(v) { if (v.src) v.src.voice = null; v.src = null; v.gain.gain.setTargetAtTime(0, ac.currentTime, 0.15); }
+  function free(v) { if (v.src) v.src.voice = null; v.src = null; v.gain.gain.setTargetAtTime(0, ac.currentTime, 0.15); v.offT = 1; }
+  function link(v) { if (!v.linked) { v.tail.connect(out); v.linked = true; } }
+  function unlinkIdle(dt) { for (const v of voices) if (!v.src && v.linked && (v.offT -= dt) <= 0) { try { v.tail.disconnect(); } catch (e) { /* já */ } v.linked = false; } }
   const set = (p, val, tau) => { if (isFinite(val)) p.setTargetAtTime(val, ac.currentTime, tau || 0.06); }; // valor inválido: ignora
 
   // rpm de quem anda: sobe na marcha, cai ao trocar
@@ -114,7 +118,8 @@
   function update0(s) {
     if (!setup()) return;
     const S = s.settings, on = S.sound !== 'off' && !s.paused;
-    if (!on) { voices.forEach((v) => { if (v.src) free(v); }); return; }
+    if (!on) { voices.forEach((v) => { if (v.src) free(v); }); unlinkIdle(s.dt || 0.016); return; }
+    unlinkIdle(s.dt || 0.016);
     const L = S.sound === 'near' && s.drone ? s.drone.pos : s.listener;
     lastL = L;
     const dt = s.dt;
@@ -129,7 +134,7 @@
         if (so.voice) continue;
         const v = voices.find((x) => !x.src);
         if (!v) break;
-        v.src = so; so.voice = v;
+        v.src = so; so.voice = v; link(v);
         v.eng.setPeriodicWave(so.k.diesel ? waves.diesel : waves.gas);
       }
     }

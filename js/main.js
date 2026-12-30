@@ -10,7 +10,7 @@
     deadzone: 0.06, expo: 0.2, rthAlt: 100, maxAlt: 120, view: 'fpv', markDrone: true, showSticks: true, tod: 'day',
     quality: U.quality, touch: 'auto', sight: 'auto', sharp: 'normal', menuOut: true, autoRes: true,
     model: 'mini', speedsBy: {}, hud: 'full', gpsReal: 'real', linkReal: 'real',
-    sound: 'real', spk: 'auto', volume: 70, beeps: true, batt: 'off', battMin: 0, battLow: 30, battRth: true,
+    sound: 'real', spk: 'auto', motorSnd: 'helice', volume: 70, beeps: true, batt: 'off', battMin: 0, battLow: 30, battRth: true,
     magReal: 'real', range: 1500, vidLag: 'real', maxDist: 0,
     grip: 'real', avoid: 'brake', hostile: true, djiLoad: 'none',
     fpvMode: 'acro', fpvThr: 'center', fpvRate: 520, fpvCenter: 140, fpvExpo: 0.45, fpvTilt: 30, fpvFov: 100, fpvLoad: 'warhead', fpvBatt: 'liion', fpvLink: 'radio', fpvInfBatt: false, fpvInfLink: false, fpvNoCrash: false, hands: true, menuOk: 0, menuBack: 1, padGlyphs: 'ps', spot: null,
@@ -1197,6 +1197,7 @@
   bind('sSound', 'sound', null, (v) => v);
   bind('sVol', 'volume', (v) => v + '%', parseFloat);
   bind('sSpk', 'spk', null, (v) => v);
+  bind('sMotorSnd', 'motorSnd', null, (v) => v);
   bind('sBeeps', 'beeps');
   bind('sBatt', 'batt', null, (v) => v);
   bind('sBattMin', 'battMin', (v) => (v > 0 ? v + ' min' : 'do modelo (' + Sim.MODELS[settings.model].flightMin + ' min)'), parseFloat);
