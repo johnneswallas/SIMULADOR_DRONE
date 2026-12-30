@@ -277,7 +277,7 @@
         const dx = s[o + 12] - x, dz = s[o + 14] - z;
         if (dx * dx + dz * dz > D2) continue;
         if (camera) { SPH.center.set(s[o + 12], s[o + 13], s[o + 14]); SPH.radius = d.r; if (!FR.intersectsSphere(SPH)) continue; }
-        if (j !== i) a.set(s.subarray(o, o + 16), j * 16);
+        a.set(s.subarray(o, o + 16), j * 16); // sempre copia: a cópia do jogo (src) é separada do que vai para o desenho
         if (ca) ca.set(d.col.subarray(i * 3, i * 3 + 3), j * 3);
         j++;
       }
