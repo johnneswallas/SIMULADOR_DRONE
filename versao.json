@@ -1,9 +1,9 @@
 {
- "n": 20,
- "nome": "8.3",
- "commit": "220323081ada2ca4d6f49968b8176f865d6818d7",
+ "n": 21,
+ "nome": "8.4",
+ "commit": "f1b008a8e75657ac7782d2f1ee71c5be05f1e725",
  "nativo": 2,
- "notas": "Ajustes › Quantidade no mapa: pessoas, carros e bichos de 0 a 200%, com voltar ao padrão",
+ "notas": "0% é zero de verdade (pessoas, carros e bichos); alvos da filmagem só aparecem durante a missão",
  "arquivos": [
   "index.html",
   "js/audio.js",
