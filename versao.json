@@ -1,9 +1,9 @@
 {
- "n": 19,
- "nome": "8.2",
- "commit": "e077b8d79266729c5c490ee88fe3ca9217ec7a88",
+ "n": 20,
+ "nome": "8.3",
+ "commit": "220323081ada2ca4d6f49968b8176f865d6818d7",
  "nativo": 2,
- "notas": "corrige animais, gente e veículos congelados, sumindo ou piscando de branco",
+ "notas": "Ajustes › Quantidade no mapa: pessoas, carros e bichos de 0 a 200%, com voltar ao padrão",
  "arquivos": [
   "index.html",
   "js/audio.js",
