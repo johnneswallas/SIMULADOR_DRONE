@@ -7,6 +7,8 @@ RAIZ="$(cd .. && pwd)"
 DIST="$RAIZ/dist"
 mkdir -p "$DIST"
 QUAL="${1:-tudo}"
+# versão: a do jogo (js/versao.js, a mesma do botão "Atualizar")
+VN="$(sed -n "s/.*n: \([0-9]*\).*/\1/p" "$RAIZ/js/versao.js")"; VNOME="$(sed -n "s/.*nome: '\([^']*\)'.*/\1/p" "$RAIZ/js/versao.js")"
 
 copiar_jogo() { # $1 = pasta de destino
   rm -rf "$1"; mkdir -p "$1"
@@ -19,7 +21,7 @@ if [ "$QUAL" = "tudo" ] || [ "$QUAL" = "exe" ]; then
   echo "== Executável do PC =="
   copiar_jogo desktop/app
   cp icon.png desktop/icon.png
-  (cd desktop && npx electron-builder --win portable --publish never)
+  (cd desktop && npx electron-builder --win portable --publish never -c.extraMetadata.version="$VNOME.0")
   echo "OK: $DIST/SimuladorDrone.exe"
 fi
 
@@ -37,7 +39,7 @@ if [ "$QUAL" = "tudo" ] || [ "$QUAL" = "apk" ]; then
   cp ../icon.png res/drawable-nodpi/icon.png
   "$BT/aapt2" compile --dir res -o build/res.zip
   "$BT/aapt2" link -o build/base.apk -I "$PF" --manifest AndroidManifest.xml build/res.zip --java build/gen -A build/assets \
-    --min-sdk-version 24 --target-sdk-version 36 --version-code 15 --version-name 7.8
+    --min-sdk-version 24 --target-sdk-version 36 --version-code "$VN" --version-name "$VNOME"
   javac -nowarn -Xlint:-options -source 8 -target 8 -bootclasspath "$PF" -d build/classes \
     build/gen/br/john/simuladordrone/R.java src/br/john/simuladordrone/MainActivity.java
   java -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 --release --min-api 24 --lib "$PF" --output build build/classes/br/john/simuladordrone/*.class

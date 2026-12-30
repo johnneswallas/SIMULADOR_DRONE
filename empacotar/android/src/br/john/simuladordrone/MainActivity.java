@@ -13,20 +13,84 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebViewClient;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.util.Locale;
 
 /* Abre o simulador (arquivos em assets/www) numa tela cheia, deitada.
-   A manete (Bluetooth/USB) é lida aqui e repassada ao jogo como window.__np. */
+   A manete (Bluetooth/USB) é lida aqui e repassada ao jogo como window.__np.
+   Atualização pelo GitHub: o jogo baixa os arquivos novos (js/update.js) e grava aqui, em files/www/<versão>;
+   a partir daí eles são servidos no lugar dos que vieram no app. Se a versão baixada não terminar de abrir
+   duas vezes seguidas, volta sozinho para a versão do app. */
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
+    static final int SHELL = 2; // versão desta parte nativa (o jogo baixado pode exigir uma mínima)
     private WebView web;
+    private volatile File active = null;
+
+    private File root() { return new File(getFilesDir(), "www"); }
+    private static String readText(File f) {
+        try (FileInputStream in = new FileInputStream(f)) { byte[] b = new byte[(int) f.length()]; int n = 0; while (n < b.length) { int r = in.read(b, n, b.length - n); if (r < 0) break; n += r; } return new String(b, 0, n, Charset.forName("UTF-8")).trim(); } catch (Exception e) { return ""; }
+    }
+    private static boolean writeText(File f, String t) {
+        try (FileOutputStream o = new FileOutputStream(f)) { o.write(t.getBytes(Charset.forName("UTF-8"))); return true; } catch (Exception e) { return false; }
+    }
+    private static void wipe(File f) { File[] l = f.listFiles(); if (l != null) for (File c : l) wipe(c); f.delete(); }
+    private void pickActive() {
+        File r = root(), a = new File(r, "ativo.txt");
+        String v = a.exists() ? readText(a) : "";
+        File d = v.isEmpty() ? null : new File(r, v);
+        active = d != null && new File(d, "index.html").exists() ? d : null;
+    }
+    private void bootGuard() { // conta as aberturas da versão baixada que não chegaram ao fim (o jogo chama ok())
+        pickActive();
+        if (active == null) return;
+        File bc = new File(root(), "boot.txt");
+        int n = 0; try { n = Integer.parseInt(readText(bc)); } catch (Exception e) { n = 0; }
+        if (n >= 2) { new File(root(), "ativo.txt").delete(); bc.delete(); active = null; writeText(new File(root(), "voltou.txt"), "1"); return; }
+        writeText(bc, String.valueOf(n + 1));
+    }
+    private static boolean safePath(String p) { return p != null && p.matches("[A-Za-z0-9_./-]+") && !p.contains("..") && !p.startsWith("/"); }
+
+    /* chamado pelo jogo (window.UpdNative) */
+    class Bridge {
+        @JavascriptInterface public int shell() { return SHELL; }
+        @JavascriptInterface public String active() { return active == null ? "" : active.getName(); }
+        @JavascriptInterface public boolean rolledBack() { File f = new File(root(), "voltou.txt"); boolean b = f.exists(); f.delete(); return b; }
+        @JavascriptInterface public boolean begin() { File t = new File(root(), "tmp"); wipe(t); return t.mkdirs(); }
+        @JavascriptInterface public boolean put(String path, String text) {
+            if (!safePath(path)) return false;
+            File f = new File(new File(root(), "tmp"), path); f.getParentFile().mkdirs();
+            return writeText(f, text);
+        }
+        @JavascriptInterface public boolean finish(String ver) {
+            if (!ver.matches("v[0-9]+")) return false;
+            File t = new File(root(), "tmp"), d = new File(root(), ver);
+            if (!new File(t, "index.html").exists()) return false;
+            wipe(d);
+            if (!t.renameTo(d)) return false;
+            File[] l = root().listFiles(); // apaga as versões antigas
+            if (l != null) for (File c : l) if (c.isDirectory() && !c.getName().equals(ver)) wipe(c);
+            writeText(new File(root(), "boot.txt"), "0");
+            boolean ok = writeText(new File(root(), "ativo.txt"), ver);
+            pickActive();
+            return ok;
+        }
+        @JavascriptInterface public void ok() { new File(root(), "boot.txt").delete(); }
+        @JavascriptInterface public void reset() { new File(root(), "ativo.txt").delete(); new File(root(), "boot.txt").delete(); pickActive(); }
+    }
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        root().mkdirs();
+        bootGuard();
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -34,6 +98,7 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
         web.setWebChromeClient(new WebChromeClient());
+        web.addJavascriptInterface(new Bridge(), "UpdNative");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
@@ -42,6 +107,8 @@ public class MainActivity extends Activity {
                 String path = u.getPath();
                 if (path == null || path.equals("/")) path = "/index.html";
                 try {
+                    File dir = active;
+                    if (dir != null) { File f = new File(dir, path.substring(1)); if (f.isFile()) return new WebResourceResponse(mime(path), "utf-8", new FileInputStream(f)); }
                     InputStream in = getAssets().open("www" + path);
                     return new WebResourceResponse(mime(path), "utf-8", in);
                 } catch (Exception e) {

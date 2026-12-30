@@ -838,7 +838,7 @@
     autoRes();
     if (!LD.done_) { // tela de carregamento: some quando os lotes estão prontos (e, no celular, os materiais juntados)
       LD.set(0.88 + 0.12 * Math.min(1, (performance.now() - bootT) / 5500), 'Preparando os gráficos');
-      if (Batch.built() && (!U.phone || matDeduped)) LD.done();
+      if (Batch.built() && (!U.phone || matDeduped)) { LD.done(); updBoot(); }
     }
     Lod.checkMaterials(dt);
     // o piloto (boneco) e, na visão do piloto, as mãos com o controle
@@ -1215,6 +1215,44 @@
   syncPreset();
   // qualidade: precisa recarregar para montar o cenário de novo
   $('sQuality').value = settings.quality;
+  // ---- atualização pelo GitHub (js/update.js)
+  function updShow() {
+    const i = Upd.info();
+    $('updInfo').textContent = 'Rodando a ' + i.local.nome + ' (nº ' + i.local.n + ')' + (i.baixada ? ' · baixada do GitHub' : i.app ? ' · a que veio no app' : '') + (i.app ? '' : ' · no navegador: use o git para atualizar');
+    $('updOrigRow').style.display = i.baixada ? '' : 'none';
+  }
+  async function updCheck(quiet) {
+    if (!quiet) { $('bUpdCheck').disabled = true; $('bUpdCheck').textContent = 'Procurando…'; }
+    try {
+      const r = await Upd.check();
+      if (r.nova) {
+        $('updRow').style.display = '';
+        $('updMsg').textContent = 'Nova versão ' + r.remote.nome + ' (nº ' + r.remote.n + ')';
+        $('updNotes').textContent = (r.precisaApp ? 'Esta precisa do APK/.exe novo. ' : '') + (r.remote.notas || '');
+        $('bUpdGo').disabled = !Upd.can() || r.precisaApp;
+        if (quiet) HUD.toast('Nova versão ' + r.remote.nome + ' disponível: Menu › Ajustes › Atualizar', 5);
+      } else if (!quiet) { $('updRow').style.display = 'none'; HUD.toast('Você já está na versão mais nova (' + r.local.nome + ')', 3); }
+    } catch (e) { if (!quiet) HUD.toast('Não deu para procurar: ' + e.message, 5); }
+    if (!quiet) { $('bUpdCheck').disabled = false; $('bUpdCheck').textContent = 'Procurar atualização'; }
+  }
+  function updBoot() {
+    Upd.ok();
+    const i = Upd.info();
+    updShow();
+    if (i.voltou) HUD.toast('A versão baixada não abriu: voltei para a versão do app', 6);
+    if (i.app) setTimeout(() => updCheck(true), 4000); // procura sozinho ao abrir (sem incomodar se falhar)
+  }
+  updShow();
+  $('bUpdCheck').addEventListener('click', () => updCheck(false));
+  $('bUpdGo').addEventListener('click', async () => {
+    const b = $('bUpdGo'); b.disabled = true;
+    try {
+      Profiles && Profiles.flush && Profiles.flush();
+      await Upd.install((f, name) => { b.textContent = 'Baixando ' + Math.round(f * 100) + '%'; $('updNotes').textContent = name; });
+      b.textContent = 'Reabrindo…';
+    } catch (e) { b.disabled = false; b.textContent = 'Atualizar'; HUD.toast('Atualização falhou: ' + e.message, 6); }
+  });
+  $('bUpdOrig').addEventListener('click', () => { if (confirm('Voltar para a versão que veio no app?')) Upd.original(); });
   // medição de desempenho (versão de celular)
   $('bBench').addEventListener('click', () => Bench.begin({ start: (t) => { chosenSpot = null; startExercise(t); }, /* mede sempre decolando da base */ cam: (p, t) => { camOverride = p ? { p, t } : null; }, done: () => { openMenu(); showPanel('pBench'); } }));
   $('bFps').addEventListener('click', () => { $('bFps').textContent = 'Contador na tela: ' + (Bench.toggleOverlay() ? 'ligado' : 'desligado'); });

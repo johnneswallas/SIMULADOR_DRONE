@@ -456,6 +456,10 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
 
   <div class="card" id="pSet" style="display:none">
     <h2>Ajustes</h2>
+    <h3 class="sec">Atualização</h3>
+    <div class="row"><label>Versão do jogo<small id="updInfo">…</small></label><button id="bUpdCheck">Procurar atualização</button></div>
+    <div class="row" id="updRow" style="display:none"><label><span id="updMsg">…</span><small id="updNotes"></small></label><button class="primary" id="bUpdGo">Atualizar</button></div>
+    <div class="row" id="updOrigRow" style="display:none"><label>Voltar à versão do app<small>Apaga a versão baixada e usa a que veio no APK/.exe (se a nova der problema)</small></label><button id="bUpdOrig">Voltar</button></div>
     <h3 class="sec">Drone e comandos</h3>
     <div class="row"><label>Drone<small>Velocidades, inclinação, freada, bateria e vento pelos dados da DJI de cada modelo; muda também o som</small></label>
       <select id="sModel"><option value="mini">DJI Mini 5 Pro (249 g)</option><option value="air">DJI Air 3S (724 g)</option><option value="mavic">DJI Mavic 4 Pro (1063 g)</option><option value="avata">DJI Avata 2 (377 g, com dutos)</option><option value="m350">DJI Matrice 350 RTK (6,5 kg, inspeção)</option><option value="agras">DJI Agras T50 (agrícola, 52–92 kg)</option><option value="fpv7">FPV 7" de ataque (acro, sem GPS)</option></select></div>
@@ -724,7 +728,7 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
     var el = document.getElementById('load'), bar = document.getElementById('loadBar'), txt = document.getElementById('loadTxt'), pct = document.getElementById('loadPct'), cur = 0, gone = false;
     function set(f, t) { f = Math.max(cur, Math.min(1, f)); cur = f; bar.style.width = (f * 100).toFixed(1) + '%'; pct.textContent = Math.round(f * 100) + '%'; if (t) txt.textContent = t; }
     function done() { if (gone) return; gone = true; set(1, 'Pronto!'); el.classList.add('out'); setTimeout(function () { el.remove(); }, 500); }
-    var files = ["js/three.min.js", "js/sim.js", "js/navenv.js", "js/audio.js", "js/input.js", "js/profiles.js", "js/menunav.js", "js/menuside.js", "js/util.js", "js/lod.js", "js/batch.js", "js/sfx.js", "js/dust.js", "js/hollow.js", "js/city.js", "js/farm.js", "js/farm2.js", "js/life.js", "js/town.js", "js/industry.js", "js/training.js", "js/parkextra.js", "js/skate.js", "js/park.js", "js/war.js", "js/touch.js", "js/world.js", "js/filming.js", "js/fpv.js", "js/craft.js", "js/focus.js", "js/missions.js", "js/exercises.js", "js/hud.js", "js/pilotfig.js", "js/spots.js", "js/bench.js", "js/main.js"], i = 0;
+    var files = ["js/versao.js", "js/update.js", "js/three.min.js", "js/sim.js", "js/navenv.js", "js/audio.js", "js/input.js", "js/profiles.js", "js/menunav.js", "js/menuside.js", "js/util.js", "js/lod.js", "js/batch.js", "js/sfx.js", "js/dust.js", "js/hollow.js", "js/city.js", "js/farm.js", "js/farm2.js", "js/life.js", "js/town.js", "js/industry.js", "js/training.js", "js/parkextra.js", "js/skate.js", "js/park.js", "js/war.js", "js/touch.js", "js/world.js", "js/filming.js", "js/fpv.js", "js/craft.js", "js/focus.js", "js/missions.js", "js/exercises.js", "js/hud.js", "js/pilotfig.js", "js/spots.js", "js/bench.js", "js/main.js"], i = 0;
     function next() {
       if (i >= files.length) return;
       var s = document.createElement('script'); s.src = files[i];
