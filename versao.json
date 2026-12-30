@@ -1,9 +1,9 @@
 {
- "n": 18,
- "nome": "8.1",
- "commit": "20c3b22220e6c9a1f9b164d72eca2734899a5a4d",
+ "n": 19,
+ "nome": "8.2",
+ "commit": "e077b8d79266729c5c490ee88fe3ca9217ec7a88",
  "nativo": 2,
- "notas": "Parque como mapa separado no celular, limite de voo no Parque e na Zona de guerra, menu Mapas com as missões de cada mapa",
+ "notas": "corrige animais, gente e veículos congelados, sumindo ou piscando de branco",
  "arquivos": [
   "index.html",
   "js/audio.js",
