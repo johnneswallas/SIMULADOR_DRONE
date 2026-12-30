@@ -370,10 +370,31 @@
     gimbal = 0; camYaw = drone.heading; crashWhy = ''; zoom = 1; if (window.Focus) Focus.cancel();
     snapCamera();
   }
+  /* limite de voo dos mapas de uma área só (Parque e Zona de guerra no celular): como a cerca virtual da DJI,
+     o drone não passa da borda (para nela), mas volta normalmente */
+  let fenceWarnT = 0;
+  function fence(d) {
+    const L = world.limit, p = d.pos, v = d.vel; let hit = false;
+    if (p.x < L.x0) { p.x = L.x0; if (v.x < 0) v.x = 0; hit = true; } else if (p.x > L.x1) { p.x = L.x1; if (v.x > 0) v.x = 0; hit = true; }
+    if (p.z < L.z0) { p.z = L.z0; if (v.z < 0) v.z = 0; hit = true; } else if (p.z > L.z1) { p.z = L.z1; if (v.z > 0) v.z = 0; hit = true; }
+    if (hit) { d.fenced = 0.5; if (d.hold) d.hold = null; }
+  }
+  function fenceWarn(dt) {
+    const L = world.limit, d = drone;
+    if (!L) return;
+    fenceWarnT -= dt;
+    if (d.fenced > 0) d.fenced -= dt;
+    if (d.state === 'off' || d.state === 'crashed' || fenceWarnT > 0) return;
+    const name = U.map === 'park' ? 'do parque' : U.map === 'war' ? 'da zona de guerra' : 'do mapa';
+    const edge = Math.min(d.pos.x - L.x0, L.x1 - d.pos.x, d.pos.z - L.z0, L.z1 - d.pos.z);
+    if (d.fenced > 0) { HUD.toast('Limite ' + name + ': o drone não passa daqui (250 m além da cerca). Volte', 3); fenceWarnT = 4; }
+    else if (edge < 30) { HUD.toast('Chegando no limite ' + name + ' (' + Math.max(0, Math.round(edge)) + ' m)', 2.5); fenceWarnT = 5; }
+  }
+
   function startExercise(t) {
-    // celular com mapas separados: missão que é do outro mapa abre o outro mapa
-    if (window.Missions && U.map === 'city' && Missions.isWar(t)) { switchMap('war'); return; }
-    if (window.Missions && U.map === 'war' && t !== 'free' && !Missions.isWar(t)) { switchMap('city'); return; }
+    // celular com mapas separados: missão que é do outro mapa abre o outro mapa (e começa sozinha lá)
+    const mo = U.mapOf(t);
+    if (U.map !== 'all' && mo && mo !== U.map) { switchMap(mo, t); return; }
     // missões dos drones de trabalho: já troca para o drone certo
     const need = window.Missions && Missions.MODEL[t];
     if (window.Missions) Missions.fresh();
@@ -794,6 +815,7 @@
           csc: pending.csc, takeoff: pending.takeoff, rth: pending.rth, stop: pending.stop, linkLost: nav.st.lost,
         }, env);
         pending.csc = pending.takeoff = pending.rth = pending.stop = false;
+        if (world.limit) fence(drone);
         const r = Exercises.step(STEP, drone, prev);
         if (r) HUD.toast(r.msg, r.big ? 6 : 2.5);
         flushEvents();
@@ -838,7 +860,11 @@
     autoRes();
     if (!LD.done_) { // tela de carregamento: some quando os lotes estão prontos (e, no celular, os materiais juntados)
       LD.set(0.88 + 0.12 * Math.min(1, (performance.now() - bootT) / 5500), 'Preparando os gráficos');
-      if (Batch.built() && (!U.phone || matDeduped)) { LD.done(); updBoot(); }
+      if (Batch.built() && (!U.phone || matDeduped)) {
+        LD.done(); updBoot();
+        // trocou de mapa pelo menu: começa o que foi escolhido
+        const ps = settings.pendingStart; if (ps) { settings.pendingStart = null; saveSettings(); setTimeout(() => play(U.map, ps), 300); }
+      }
     }
     Lod.checkMaterials(dt);
     // o piloto (boneco) e, na visão do piloto, as mãos com o controle
@@ -898,6 +924,7 @@
     const along = homeDist > 1 ? (base.x * shear * hx + base.z * shear * hz) / homeDist : 0;
     const homeSpd = Math.min(Sim.MODES.sport.vH, capSport + along);
 
+    fenceWarn(dt);
     // som do drone e bipes
     const airNow = drone.state === 'flying' || drone.state === 'takeoff' || drone.state === 'landing' || drone.state === 'rth';
     let alarm = null;
@@ -906,7 +933,7 @@
       else if (nav.st.lost) alarm = 'lost';
       else if (drone.state === 'rth' || drone.smartCount > 0) alarm = 'rth';
       else if (settings.avoid !== 'off' && avoid.close != null && avoid.close < 3.5 && drone.state !== 'landing') alarm = 'obs';
-      else if ((env.battery && drone.batt <= settings.battLow) || (drone.gps && drone.nav === 'atti') || drone.t.sat > 1.5 || drone.distLimited) alarm = 'warn';
+      else if ((env.battery && drone.batt <= settings.battLow) || (drone.gps && drone.nav === 'atti') || drone.t.sat > 1.5 || drone.distLimited || drone.fenced > 0) alarm = 'warn';
     }
     Sound.update({ drone, listener: view === 'chase' ? camera.position : world.pilot, camera, settings, paused, model: Sim.MODELS[settings.model], alarm, obsDist: avoid.close, dt });
     Sfx.update({ drone, listener: view === 'chase' ? camera.position : world.pilot, camera, settings, paused, dt });
@@ -1397,10 +1424,21 @@
   requestAnimationFrame(frame);
   $('bCrashReset').addEventListener('click', () => resetFlight()); // botão no aviso "O drone caiu"
   // celular: troca de mapa (cidade e campo / zona de guerra): guarda e recarrega com a tela de carregamento
-  if (U.map === 'war') $('sideHint').innerHTML = '<b>Mapa: Zona de guerra.</b> Escolha no menu ao lado: voo livre, missões de guerra, drone FPV ou ir para Cidade e campo.';
-  else if (U.map === 'city') $('sideHint').innerHTML = '<b>Mapa: Cidade e campo.</b> Escolha no menu ao lado: voo livre, treinos, trabalhos, ajustes ou ir para a Zona de guerra.';
-  const switchMap = (m) => { Profiles.flush(); settings.map = m; settings.spot = null; saveSettings(); location.reload(); };
-  MenuSide.init({ showPanel, started: () => started, switchMap }); // menu em barra lateral (depois de montar a ajuda dos ajustes)
+  { const m = U.MAPS.find((x) => x.id === U.map); if (m) $('sideHint').innerHTML = '<b>Mapa aberto: ' + m.name + '.</b> Em “Mapas”, no menu ao lado, ficam os 3 mapas e as missões de cada um.'; }
+  // troca de mapa (celular): recarrega; 'then' = o que começar sozinho ao abrir ('free', 'fpv' ou uma missão)
+  function switchMap(m, then) { Profiles.flush(); settings.map = m; settings.spot = null; settings.pendingStart = then || null; saveSettings(); location.reload(); }
+  // voo livre num mapa: no celular abre o mapa; no PC escolhe um lugar daquela área para decolar
+  const MAP_SPOT = { city: () => 'base', park: () => world.park.spots[0] && world.park.spots[0].id, war: () => world.war.spots[0] && world.war.spots[0].id };
+  function play(m, t) {
+    if (U.map !== 'all' && m !== U.map) { switchMap(m, t); return; }
+    if (t === 'free' || t === 'fpv') {
+      if (U.map === 'all') { const id = MAP_SPOT[m](), sp = world.spots.find((x) => x.id === id); if (sp) { settings.spot = { x: sp.x, z: sp.z }; chosenSpot = Spots.resolve(world, sp.x, sp.z); saveSettings(); } }
+      $(t === 'free' ? 'bFree' : 'bFpv').click();
+      return;
+    }
+    startExercise(t);
+  }
+  MenuSide.init({ showPanel, started: () => started, switchMap, play }); // menu em barra lateral (depois de montar a ajuda dos ajustes)
   window.__sim = { scene, drone, env, settings, world, renderer, nav, applySettings, avoid, pilotFig, showPanel, goSpot, takePhoto: () => { photoReq = true; }, drop: () => dropBomb(), // para testes
     setView: (v) => { view = v; snapCamera(); }, cam: (p, t) => { camOverride = p ? { p, t } : null; }, start: startExercise, get gimbal() { return gimbal; }, set gimbal(v) { gimbal = v; } };
 })();

@@ -28,8 +28,9 @@
     const R = U.rng(12345);
     const obstacles = [];
     const mapItems = { boxes: [], trees: [], poles: [], segs: [], roads: [], circles: [], areas: [], fences: [], dusty: [], open: [], lines: [], polys: [] };
-    /* celular: a zona de guerra é um mapa separado. CITY = cidade, fazendas, parque...; WAR = zona de guerra */
-    const CITY = U.map !== 'war', WAR = U.map !== 'city';
+    /* celular: 3 mapas separados. CITY = cidade, fazendas, indústria, campo de treino; PARK = parque; WAR = zona de guerra */
+    const ALL = U.map === 'all', CITY = ALL || U.map === 'city', PARK = ALL || U.map === 'park', WAR = ALL || U.map === 'war';
+    const FOCUS = U.map === 'war' ? War.AREA : U.map === 'park' ? Park.AREA : null; // mapa de uma área só: árvores e limite em volta dela
     const none = () => {}, NA = { x0: 0, x1: 0, z0: 0, z1: 0 };
     const add = (o) => { obstacles.push(Sim.addBounds(o)); return o; };
     Dust.init(scene);
@@ -84,6 +85,8 @@
       town = Town.build(scene, add, mapItems);
       industry = Industry.build(scene, add, mapItems);
       training = Training.build(scene, add, mapItems);
+    }
+    if (PARK) {
       yield [0.55, 'Abrindo o parque'];
       park = Park.build(scene, add, mapItems);
     }
@@ -195,7 +198,7 @@
       if (Math.abs(z - 50) < 6 && x > -145 && x < 60) return true;  // estrada de terra
       if (Math.abs(x - poleX) < 6 && z < 130 && z > -240) return true;
       const inA = (a, pad) => x > a.x0 - pad && x < a.x1 + pad && z > a.z0 - pad && z < a.z1 + pad;
-      if (inA(Town.AREA, 6) || inA(Industry.AREA, 6) || inA(Training.AREA, 8) || inA(Park.AREA, 4) || inA(War.HOLE, 4)) return true;
+      if (inA(Town.AREA, 6) || inA(Industry.AREA, 6) || inA(Training.AREA, 8) || (PARK && inA(Park.AREA, 4)) || (WAR && inA(War.HOLE, 4))) return true; // área que não existe neste mapa vira mata
       for (const s of war.spots) if (Math.hypot(x - s.x, z - s.z) < 10) return true;
       if (Math.abs(z + 287) < 12 && x > -40 && x < 290) return true;   // linha de alta tensão
       if (Math.hypot(x - T.x, z - T.z) < 8) return true;
@@ -225,12 +228,13 @@
       const pre = Sim.makeIndex(obstacles.slice()), Q = [];
       const lines = mapItems.lines.map((l) => l.pts);
       const nearLine = (x, z, d) => lines.some((pts) => { for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], ux = b[0] - a[0], uz = b[1] - a[1], L2 = ux * ux + uz * uz || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / L2)); if (Math.hypot(x - a[0] - ux * t, z - a[1] - uz * t) < d) return true; } return false; });
-      const NBIG = Math.round((U.quality === 'leve' ? 220 : U.quality === 'medio' ? 360 : 520) * (CITY ? 1 : 0.3));
+      const NBIG = Math.round((U.quality === 'leve' ? 220 : U.quality === 'medio' ? 360 : 520) * (FOCUS ? 0.3 : 1));
       let nb = 0, tr = 0;
       while (nb < NBIG && tr < 20000) {
         tr++;
         const x = (R() - 0.5) * 1800, z = (R() - 0.5) * 1800;
-        if (!CITY && (x < War.AREA.x0 - 380 || x > War.AREA.x1 + 380 || z < War.AREA.z0 - 380 || z > War.AREA.z1 + 380)) continue; // mapa da guerra: só em volta dela
+        if (FOCUS && (x < FOCUS.x0 - 380 || x > FOCUS.x1 + 380 || z < FOCUS.z0 - 380 || z > FOCUS.z1 + 380)) continue; // mapa de uma área: só em volta dela
+        if (!PARK && x > Park.AREA.x0 && x < Park.AREA.x1 && z > Park.AREA.z0 && z < Park.AREA.z1 && R() < 0.6) continue; // sem o parque: mata rala no lugar dele
         if (!WAR && x > War.HOLE.x0 - 4 && x < War.HOLE.x1 + 4 && z > War.HOLE.z0 - 4 && z < War.HOLE.z1 + 4 && R() < 0.6) continue; // sem a guerra: mata um pouco mais rala no lugar dela
         if (blocked(x, z) || (x > -40 && x < 300 && z > -300 && z < 260 && R() < 0.5)) continue;
         const rad = 3 + R() * 3;
@@ -251,7 +255,8 @@
 
     yield [0.9, 'Chamando as pessoas, os bichos e os carros'];
     /* ---------- movimento ---------- */
-    const life = CITY ? Life.build(scene, add, {
+    const life = !CITY && PARK ? Life.build(scene, add, { routes: [], parked: [], walkers: park.walkers, truckRoutes: [], parkedTrucks: [], farm: {} }) // mapa do parque: só as pessoas
+      : CITY ? Life.build(scene, add, {
       routes: city.routes.concat(town.routes), parked: city.parked.concat(town.parked),
       walkers: city.walkers.concat(farm.walkers, farm2.walkers, town.walkers, industry.walkers, park.walkers),
       truckRoutes: industry.truckRoutes, parkedTrucks: industry.parkedTrucks, farm,
@@ -391,14 +396,16 @@
     let lastDrone = null;
     // mapa da guerra: a "base" é o primeiro lugar pronto da guerra (fora da cerca); o H e a biruta vão para lá
     let home = HOME, pilot = PILOT;
-    if (!CITY && spots.length) {
+    if (FOCUS && spots.length) {
       const s0 = spots[0];
       home = { x: s0.x, y: 0, z: s0.z, heading: s0.heading || 0 };
       pilot = { x: home.x - Math.sin(home.heading) * 7, y: 1.7, z: home.z + Math.cos(home.heading) * 7 };
       scene.add(padMesh(home.x, 0.015, home.z, 1.4, 'H', '#f2f2f2', '#2d2d2d'));
       sock.group.position.set(home.x + 4, 0, home.z + 3);
     }
-    const limit = CITY ? null : { x0: War.AREA.x0 - 250, x1: War.AREA.x1 + 250, z0: War.AREA.z0 - 250, z1: War.AREA.z1 + 250 };
+    // limite de voo dos mapas de uma área só: 250 m além da cerca
+    const LIM = 250, limit = FOCUS ? { x0: FOCUS.x0 - LIM, x1: FOCUS.x1 + LIM, z0: FOCUS.z0 - LIM, z1: FOCUS.z1 + LIM } : null;
+    if (limit) mapItems.lines.push({ color: 'rgba(230,40,40,.9)', w: 4, closed: true, pts: [[limit.x0, limit.z0], [limit.x1, limit.z0], [limit.x1, limit.z1], [limit.x0, limit.z1]] }); // limite em vermelho nos mapas
     return {
       map: U.map, limit, war, extraDynamic: () => war.extraDynamic(lastDrone),
       obstacles, index, dynamic: life.dynamic.concat(industry.dynamic, farm2.dynamic, park.dynamic, war.dynamic), rings, park, pads, home, pilot, mapItems, windsock: sock, update, training, life, magSources,

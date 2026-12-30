@@ -1,2 +1,2 @@
 /* Versão do jogo (empacotar/publicar.sh muda aqui a cada versão publicada no GitHub). */
-window.VERSAO = { n: 17, nome: '8.0' };
+window.VERSAO = { n: 18, nome: '8.1' };

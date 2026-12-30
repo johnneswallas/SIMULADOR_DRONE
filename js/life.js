@@ -241,8 +241,9 @@
         gx.ellipse(x, y, rx, ry, R() * 3, 0, Math.PI * 2); gx.fill();
       }
     }));
+    const noFarm = !data.farm || !data.farm.pasture; // mapa do parque (celular): só as pessoas
     const pa = data.farm.pasture;
-    const NCOW = U.phone ? Math.max(4, Math.round(12 * U.crowd)) : 12;
+    const NCOW = noFarm ? 0 : U.phone ? Math.max(4, Math.round(12 * U.crowd)) : 12;
     const cowMat = new THREE.MeshLambertMaterial({ map: cowTex });
     const cBody = inst(new THREE.SphereGeometry(1, 18, 12), cowMat, NCOW, scene);
     const headG = new Merger();
@@ -277,7 +278,7 @@
 
     /* ================= galinhas ================= */
     const co = data.farm.coop;
-    const NH = U.phone ? Math.max(6, Math.round(22 * U.crowd)) : 22, NH_IN = Math.round(NH * 16 / 22);
+    const NH = noFarm ? 0 : U.phone ? Math.max(6, Math.round(22 * U.crowd)) : 22, NH_IN = Math.round(NH * 16 / 22);
     const hBody = inst(new THREE.SphereGeometry(1, 12, 8), white(), NH, scene);
     const hHead = inst(new THREE.SphereGeometry(0.065, 10, 8), white(), NH, scene);
     const beakG = new THREE.ConeGeometry(0.025, 0.08, 6); beakG.rotateX(-Math.PI / 2);
@@ -314,14 +315,13 @@
     }
     add3(new THREE.CylinderGeometry(0.05, 0.06, 1.0, 10), black, 0.3, 2.0, -0.6);
     add3(new THREE.BoxGeometry(2.4, 0.3, 0.6), new THREE.MeshLambertMaterial({ color: 0x777777 }), 0, 0.35, 2.3);
-    scene.add(tractor);
-    const tPts = [];
+    if (!noFarm) scene.add(tractor);
+    const tPts = noFarm ? [[-9000, -9000], [-8990, -9000]] : [];
     let flip = false;
-    for (let z = pl.z0 + 4; z <= pl.z1 - 4; z += 6) { tPts.push(flip ? [pl.x1 - 6, z] : [pl.x0 + 6, z], flip ? [pl.x0 + 6, z] : [pl.x1 - 6, z]); flip = !flip; }
+    if (!noFarm) for (let z = pl.z0 + 4; z <= pl.z1 - 4; z += 6) { tPts.push(flip ? [pl.x1 - 6, z] : [pl.x0 + 6, z], flip ? [pl.x0 + 6, z] : [pl.x1 - 6, z]); flip = !flip; }
     const tPath = lanePath(tPts, false, 0.001);
     const tr = { s: 0, h: 0, init: false, box: { type: 'box', label: 'trator' }, x: 0, z: 0, y: 1.5, v: 2.6 };
-    Sfx.source('tractor', tr);
-    dynamic.push(tr.box);
+    if (!noFarm) { Sfx.source('tractor', tr); dynamic.push(tr.box); }
 
     /* ================= atualização ================= */
     let time = 0;
@@ -595,7 +595,7 @@
 
       booted = true;
       // trator
-      if (isFrozen(tr.x, tr.z)) return;
+      if (noFarm || isFrozen(tr.x, tr.z)) return;
       tr.s += 2.6 * dt;
       const p = along(tPath, tr.s);
       tr.h = tr.init ? angTo(tr.h, p.h, Math.min(1, dt * 2.5)) : p.h; tr.init = true;

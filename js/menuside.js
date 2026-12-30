@@ -4,12 +4,7 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const EX = { // missões do menu antigo, por seção
-    treino: ['rings', 'landing', 'course', 'timed'],
-    trab: ['spray', 'inspect', 'film', 'inside'],
-    guerra: ['recon', 'strike', 'armor', 'infil'],
-  };
-  let side, api, open = null, setSec = null;
+  let side, api, open = null, setSec = null, openMap = null;
 
   function exItem(ex) {
     const b = document.querySelector('#pMain [data-ex="' + ex + '"]');
@@ -23,20 +18,18 @@
     const sets = Array.from(document.querySelectorAll('#pSet .setsec')).map((d) => ({ t: d.dataset.name, run: () => showSet(d), when: d.dataset.fpv ? fpv : null }));
     sets.push({ t: 'Desempenho', s: 'Medir quadros por segundo', run: () => api.showPanel('pBench') });
     const help = Array.from(document.querySelectorAll('#pHelp .helptabs [data-help]')).map((b) => ({ t: b.textContent, run: () => { api.showPanel('pHelp'); b.click(); } }));
-    // celular: dois mapas (cidade e campo / zona de guerra); cada um mostra só o que existe nele
-    const M = U.map, CITY = M !== 'war', WAR = M !== 'city';
+    // "Mapas": os 3 mapas, cada um com as suas missões (no celular, escolher algo de outro mapa abre aquele mapa)
+    const cur = U.MAPS.find((m) => m.id === U.map);
     const voar = [
       { t: 'Continuar voo', s: 'Voltar para onde parou', run: () => $('bResume').click(), when: () => api.started() },
-      { t: 'Voo livre', s: M === 'war' ? 'Na zona de guerra: escolha de onde decolar' : 'Escolha de onde decolar', run: () => $('bFree').click() },
+      { t: 'Voo livre', s: cur ? 'No mapa aberto (' + cur.name + '): escolha de onde decolar' : 'Escolha de onde decolar', run: () => $('bFree').click() },
     ];
-    if (WAR) voar.push({ t: 'Drone FPV de ataque', s: 'Acro, ogiva, sem GPS', run: () => $('bFpv').click() });
-    if (M === 'city') voar.push({ t: 'Ir para a Zona de guerra', s: 'Abre o mapa da guerra (missões e voo livre)', run: () => api.switchMap('war') });
-    if (M === 'war') voar.push({ t: 'Ir para Cidade e campo', s: 'Abre o mapa da cidade, fazendas e parque', run: () => api.switchMap('city') });
-    const list = [{ id: 'voar', ico: '✈', name: M === 'war' ? 'Voar (guerra)' : 'Voar', items: voar }];
-    if (CITY) list.push({ id: 'treino', ico: '◎', name: 'Treinos', items: EX.treino.map(exItem).filter(Boolean) },
-      { id: 'trab', ico: '⚒', name: 'Trabalhos', items: EX.trab.map(exItem).filter(Boolean) });
-    if (WAR) list.push({ id: 'guerra', ico: '⚔', name: M === 'war' ? 'Missões de guerra' : 'Zona de guerra', items: EX.guerra.map(exItem).filter(Boolean) });
-    else list.push({ id: 'guerra', ico: '⚔', name: 'Zona de guerra', run: () => api.switchMap('war') });
+    const label = (t) => (t === 'free' ? { t: 'Voo livre', s: 'Escolha de onde decolar' } : t === 'fpv' ? { t: 'Drone FPV de ataque', s: 'Acro, ogiva, sem GPS' } : exItem(t));
+    const mapas = U.MAPS.map((m) => ({
+      t: m.name + (m.id === U.map ? ' (aberto)' : ''), s: m.s, open: m.id === U.map, id: m.id,
+      sub: m.ex.map((t) => { const l = label(t); return l && { t: l.t, s: l.s, run: () => api.play(m.id, t) }; }).filter(Boolean),
+    }));
+    const list = [{ id: 'voar', ico: '✈', name: 'Voar', items: voar }, { id: 'mapas', ico: '▦', name: 'Mapas', items: mapas }];
     return list.concat([
       { id: 'ajustes', ico: '⚙', name: 'Ajustes', items: sets },
       { id: 'manete', ico: '◉', name: 'Manete', run: () => api.showPanel('pPad') },
@@ -87,6 +80,22 @@
       if (sec.items && open === sec.id) {
         const box = document.createElement('div'); box.className = 'sitems';
         sec.items.filter((it) => !it.when || it.when()).forEach((it) => {
+          if (it.sub) { // grupo (um mapa): abre e fecha as suas missões
+            if (openMap == null && it.open) openMap = it.id;
+            const isOpen = openMap === it.id;
+            const g = document.createElement('button');
+            g.className = 'sitem grp' + (isOpen ? ' open' : '');
+            g.innerHTML = '<b>' + (isOpen ? '▾ ' : '▸ ') + it.t + '</b><small>' + it.s + '</small>';
+            g.addEventListener('click', () => { openMap = isOpen ? '' : it.id; render(); });
+            box.appendChild(g);
+            if (isOpen) it.sub.forEach((x) => {
+              const b = document.createElement('button'); b.className = 'sitem sub';
+              b.innerHTML = '<b>' + x.t + '</b>' + (x.s ? '<small>' + x.s + '</small>' : '');
+              b.addEventListener('click', () => { x.run(); collapse(); });
+              box.appendChild(b);
+            });
+            return;
+          }
           const b = document.createElement('button');
           b.className = 'sitem';
           b.innerHTML = '<b>' + it.t + '</b>' + (it.s ? '<small>' + it.s + '</small>' : '');
