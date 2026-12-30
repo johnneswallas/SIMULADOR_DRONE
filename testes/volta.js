@@ -1,4 +1,4 @@
-// Voa a câmera pelo mapa inteiro no modo celular e lista os erros da página. uso: node volta.js <leve|medio|alto> [phone 1|0] [mapa city|war]
+// Voa a câmera pelo mapa inteiro no modo celular e lista os erros da página. uso: node volta.js <leve|medio|alto> [phone 1|0] [mapa city|park|war]
 const puppeteer = require('puppeteer-core');
 (async () => {
   const qual = process.argv[2] || 'leve', ph = process.argv[3] || '1', map = process.argv[4] || 'city';
@@ -12,7 +12,7 @@ const puppeteer = require('puppeteer-core');
   await p.reload({ timeout: 120000 });
   await p.waitForFunction(() => window.__sim && !document.getElementById('load'), { timeout: 300000 });
   await p.evaluate(() => __sim.start('free'));
-  const pts = map === 'war' ? [[292, -520], [525, -475], [430, -330], [640, -640], [700, -250], [350, -700], [292, -520]] : [[0, 0], [130, -145], [300, -300], [-200, -200], [-600, -300], [-1000, -400], [-400, 100], [0, 380], [300, 200], [525, -475], [700, 0], [130, -145], [-100, -500], [0, 0]];
+  const pts = map === 'park' ? [[-600, -300], [-850, -250], [-1100, -350], [-400, -500], [-1300, -100], [-600, -300]] : map === 'war' ? [[292, -520], [525, -475], [430, -330], [640, -640], [700, -250], [350, -700], [292, -520]] : [[0, 0], [130, -145], [300, -300], [-200, -200], [-600, -300], [-1000, -400], [-400, 100], [0, 380], [300, 200], [525, -475], [700, 0], [130, -145], [-100, -500], [0, 0]];
   for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < 6; k++) {
     const f = k / 6, x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, z = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f;
     await p.evaluate((x, z) => { __sim.drone.pos.x = x; __sim.drone.pos.z = z; __sim.drone.pos.y = 30; __sim.cam([x, 40, z + 60], [x, 4, z]); }, x, z);
