@@ -149,6 +149,9 @@
   /* mapa: no PC tudo junto ('all'); no celular são 3 mapas separados: 'city' (cidade e campo), 'park' (parque), 'war' (zona de guerra) */
   let MAP = 'all';
   if (PHONE) { MAP = 'city'; try { const st = JSON.parse(localStorage.getItem('simdrone.settings') || '{}'); if (st.map === 'war' || st.map === 'park') MAP = st.map; } catch (e) { /* sem armazenamento */ } }
+  /* quantidade de cada coisa no mapa (Ajustes › Quantidade no mapa): % do padrão do gráfico escolhido (100 = padrão) */
+  const DENS = { people: 1, cars: 1, animals: 1 };
+  try { const st = JSON.parse(localStorage.getItem('simdrone.settings') || '{}'), d = st.dens || {}; for (const k in DENS) if (d[k] != null && isFinite(d[k])) DENS[k] = Math.max(0, Math.min(2, d[k] / 100)); } catch (e) { /* sem armazenamento */ }
   const CROWD = PHONE ? ({ alto: 0.5, medio: 0.4, leve: 0.3 }[QUAL] || 0.4) : 1;
   /* Fica com uma fração f de uma lista, espalhada (um sim, dois não...), sem esvaziar nenhum grupo.
      keep(x): os que nunca saem (missões, quem leva cachorro...). */
@@ -245,5 +248,5 @@
     { id: 'war', name: 'Zona de guerra', s: 'Trincheiras, tanques e antiaéreas', ex: ['free', 'fpv', 'recon', 'strike', 'armor', 'infil'] },
   ];
   const mapOf = (t) => { const m = MAPS.find((x) => t !== 'free' && x.ex.indexOf(t) >= 0); return m ? m.id : null; };
-  window.U = { MAPS, mapOf, frame, rng, canvas, texture, glowTexture, mat, Merger, walls, top, TOD, canopy, blocked, separate, unstick, clearPath, freeTarget, quality: QUAL, phone: PHONE, map: MAP, crowd: CROWD, thin, staticIndex: null };
+  window.U = { dens: DENS, MAPS, mapOf, frame, rng, canvas, texture, glowTexture, mat, Merger, walls, top, TOD, canopy, blocked, separate, unstick, clearPath, freeTarget, quality: QUAL, phone: PHONE, map: MAP, crowd: CROWD, thin, staticIndex: null };
 })();

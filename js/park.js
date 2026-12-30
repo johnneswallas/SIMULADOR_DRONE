@@ -15,7 +15,7 @@
   const LOOP_M = 14;                                // pista a 14 m da água
   const QL = U.quality === 'leve' ? 0.5 : U.quality === 'medio' ? 0.75 : 1;
   // no celular a quantidade de gente e bichos vem de U.crowd (fração do PC no Alto): as pessoas são cortadas no Life
-  const PQ = U.phone ? 1 : QL, AQ = U.phone ? U.crowd : QL;
+  const PQ = U.phone ? 1 : QL, AQ = (U.phone ? U.crowd : QL) * U.dens.animals; // bichos: × ajuste de quantidade
 
   function lakePts(scale, add, L) {
     L = L || LAKE;

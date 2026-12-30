@@ -1290,6 +1290,18 @@
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok, () => window.prompt('Copie o texto:', txt));
     else window.prompt('Copie o texto:', txt);
   });
+  // quantidade no mapa (pessoas, carros, bichos): vale ao recarregar
+  const DENS_IDS = { people: 'dPeople', cars: 'dCars', animals: 'dAnimals' };
+  const densNow = () => Object.assign({ people: 100, cars: 100, animals: 100 }, settings.dens || {});
+  function densShow(d) {
+    for (const k in DENS_IDS) { $(DENS_IDS[k]).value = d[k]; $('o' + DENS_IDS[k]).textContent = d[k] + '%'; }
+    const changed = Object.keys(DENS_IDS).some((k) => +$(DENS_IDS[k]).value !== densNow()[k]);
+    $('densInfo').textContent = changed ? 'Toque em Aplicar para recarregar com a quantidade nova' : (Object.keys(d).every((k) => +d[k] === 100) ? 'Padrão: 100% de tudo' : 'Em uso agora (Voltar ao padrão = 100%)');
+  }
+  densShow(densNow());
+  for (const k in DENS_IDS) $(DENS_IDS[k]).addEventListener('input', () => { const d = {}; for (const j in DENS_IDS) d[j] = +$(DENS_IDS[j]).value; densShow(d); });
+  $('bDensReset').addEventListener('click', () => densShow({ people: 100, cars: 100, animals: 100 }));
+  $('bDensGo').addEventListener('click', () => { const d = {}; for (const j in DENS_IDS) d[j] = +$(DENS_IDS[j]).value; settings.dens = d; Profiles.flush(); saveSettings(); location.reload(); });
   $('sQuality').addEventListener('change', () => { settings.quality = $('sQuality').value; saveSettings(); location.reload(); });
   $('sSharp').value = settings.sharp;
   $('sSharp').addEventListener('change', () => { settings.sharp = $('sSharp').value; saveSettings(); renderer.setPixelRatio(pixelRatio()); resize(); });

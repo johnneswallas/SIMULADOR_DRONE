@@ -584,6 +584,12 @@ body.menu-open #vnoise, body.menu-open #osd, body.menu-open #tankInfo, body.menu
     <div class="row"><label>Controles na tela<small>Alavancas e botões para tocar (celular)</small></label>
       <select id="sTouch"><option value="auto">Automático</option><option value="on">Sempre</option><option value="off">Nunca</option></select></div>
 
+    <h3 class="sec">Quantidade no mapa</h3>
+    <p class="note">Quanto de cada coisa aparece, em % do padrão do gráfico escolhido. Celular melhor: aumente o que mais gosta; celular travando: diminua o que menos importa. Mais coisas = mais trabalho para o aparelho. Recarrega o jogo ao aplicar.</p>
+    <div class="row"><label>Pessoas<small>Gente andando na cidade, fazendas e parque (as das missões sempre ficam)</small></label><input type="range" id="dPeople" min="0" max="200" step="10"><output id="odPeople"></output></div>
+    <div class="row"><label>Carros e caminhões<small>Os que andam pelas ruas e estradas (os estacionados ficam)</small></label><input type="range" id="dCars" min="0" max="200" step="10"><output id="odCars"></output></div>
+    <div class="row"><label>Bichos<small>Vacas, porcos, galinhas, pombos, patos e peixes</small></label><input type="range" id="dAnimals" min="0" max="200" step="10"><output id="odAnimals"></output></div>
+    <div class="row"><label id="densInfo">Padrão: 100% de tudo</label><button id="bDensReset">Voltar ao padrão</button><button class="primary" id="bDensGo">Aplicar</button></div>
     <h3 class="sec" id="speedTitle">Velocidade de cada modo</h3>
     <table id="speedTable" class="speeds"><thead><tr><th>Modo</th><th>Horizontal (m/s)</th><th>Subida (m/s)</th><th>Descida (m/s)</th><th>Giro (°/s)</th></tr></thead><tbody></tbody></table>
     <div class="warnline" id="speedWarn"></div>

@@ -370,7 +370,7 @@
     const C = new THREE.Color();
     const parts = spec.parts.map((p) => {
       const mesh = new THREE.InstancedMesh(p.geo, p.mat, Math.max(1, n));
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; if (n > 0) Lod.dyn(mesh);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; if (n > 0) Lod.dyn(mesh); else mesh.count = 0;
       scene.add(mesh);
       return Object.assign({ mesh }, p);
     });
@@ -776,7 +776,7 @@
 
     /* ---- animais ---- */
     const specs = animalSpecs(R), L = DENS < 0.5;
-    const HN = (pc, leve) => U.phone ? Math.max(3, Math.round(pc * U.crowd)) : L ? leve : pc; // no celular: fração do PC no Alto
+    const HN = (pc, leve) => { const a = U.dens.animals; if (!a) return 0; return Math.max(1, Math.round((U.phone ? Math.max(3, Math.round(pc * U.crowd)) : L ? leve : pc) * a)); }; // no celular: fração do PC no Alto; × ajuste de quantidade
     const herds = [herd(scene, specs.cow, HN(10, 6), COW, R, dynamic), herd(scene, specs.pig, HN(12, 7), PIG, R, dynamic), herd(scene, specs.hen, HN(28, 14), HEN, R, dynamic)];
 
     /* ---- máquinas trabalhando ---- */

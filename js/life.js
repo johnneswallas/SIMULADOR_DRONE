@@ -120,7 +120,7 @@
     const moving = [];
     for (const r of data.routes) {
       const path = lanePath(r.pts, r.loop, r.lane);
-      const nCars = Math.max(1, Math.round(r.cars * U.crowd)); // no celular, menos carros
+      const nCars = U.dens.cars ? Math.max(1, Math.round(r.cars * U.crowd * U.dens.cars)) : 0; // no celular, menos carros (e o ajuste de quantidade)
       for (let i = 0; i < nCars; i++) moving.push({ path, s: path.total * (i + R() * 0.3) / nCars, speed: r.speed * (0.92 + R() * 0.12), h: 0, init: false });
     }
     const parked = data.parked;
@@ -162,7 +162,7 @@
     const tMoving = [];
     for (const r of data.truckRoutes || []) {
       const path = lanePath(r.pts, r.loop, r.lane);
-      const nT = Math.max(1, Math.round(r.cars * U.crowd));
+      const nT = U.dens.cars ? Math.max(1, Math.round(r.cars * U.crowd * U.dens.cars)) : 0;
       for (let i = 0; i < nT; i++) tMoving.push({ path, s: path.total * (i + R() * 0.3) / nT, speed: r.speed * (0.92 + R() * 0.12), h: 0, init: false });
     }
     const tParked = data.parkedTrucks || [];
@@ -197,7 +197,8 @@
 
     /* ================= pessoas ================= */
     // no celular, menos gente; ficam sempre os de lugar fixo (balanço, gangorra...), quem leva cachorro e o corredor das missões
-    const walkers = U.thin(data.walkers, U.crowd, (w) => w.kind === 'fixed' || w.jogger || w.dog || w.pair || w.keep);
+    // gente: o padrão do gráfico × o ajuste de quantidade (as que as missões usam sempre ficam)
+    const walkers = U.thin(data.walkers, U.crowd * U.dens.people, (w) => w.kind === 'fixed' || w.jogger || w.dog || w.pair || w.keep);
     const NP = walkers.length;
     const torsoGeo = new THREE.SphereGeometry(1, 14, 10);
     const headGeo = new THREE.SphereGeometry(0.115, 14, 10);
@@ -243,7 +244,7 @@
     }));
     const noFarm = !data.farm || !data.farm.pasture; // mapa do parque (celular): só as pessoas
     const pa = data.farm.pasture;
-    const NCOW = noFarm ? 0 : U.phone ? Math.max(4, Math.round(12 * U.crowd)) : 12;
+    const NCOW = noFarm || !U.dens.animals ? 0 : Math.max(1, Math.round((U.phone ? Math.max(4, Math.round(12 * U.crowd)) : 12) * U.dens.animals));
     const cowMat = new THREE.MeshLambertMaterial({ map: cowTex });
     const cBody = inst(new THREE.SphereGeometry(1, 18, 12), cowMat, NCOW, scene);
     const headG = new Merger();
@@ -278,7 +279,7 @@
 
     /* ================= galinhas ================= */
     const co = data.farm.coop;
-    const NH = noFarm ? 0 : U.phone ? Math.max(6, Math.round(22 * U.crowd)) : 22, NH_IN = Math.round(NH * 16 / 22);
+    const NH = noFarm || !U.dens.animals ? 0 : Math.max(1, Math.round((U.phone ? Math.max(6, Math.round(22 * U.crowd)) : 22) * U.dens.animals)), NH_IN = Math.round(NH * 16 / 22);
     const hBody = inst(new THREE.SphereGeometry(1, 12, 8), white(), NH, scene);
     const hHead = inst(new THREE.SphereGeometry(0.065, 10, 8), white(), NH, scene);
     const beakG = new THREE.ConeGeometry(0.025, 0.08, 6); beakG.rotateX(-Math.PI / 2);
