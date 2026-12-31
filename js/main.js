@@ -959,7 +959,7 @@
       input: inp, settings, world, camera, target: Exercises.target(), gimbal, dt, hold, crashWhy, nearest, rthNeed, avoid,
     });
 
-    if (!paused) { $('padLegend').style.display = 'none'; document.body.classList.remove('padnav'); return; }
+    if (!paused) { MenuNav.closePick(); $('padLegend').style.display = 'none'; document.body.classList.remove('padnav'); return; }
     updateMenuLive(inp);
     // menu com a manete (e o mapa de escolher o lugar)
     spotPad = null;

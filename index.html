@@ -220,6 +220,13 @@
   .gpf { outline: 3px solid #3fa7ff !important; outline-offset: 2px; box-shadow: 0 0 0 6px rgba(63,167,255,.22) !important; }
   #padLegend { position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); display: none; align-items: center; gap: 6px; background: rgba(10,14,18,.9);
     border: 1px solid var(--line); border-radius: 20px; padding: 5px 16px; font-size: 13px; z-index: 5; white-space: nowrap; }
+  #gpPick { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; }
+  #gpPick .pk { background: #141a21; border: 1px solid #2b3642; border-radius: 12px; padding: 12px; min-width: 260px; max-width: 90vw; max-height: 86vh; display: flex; flex-direction: column; }
+  #gpPick h4 { margin: 0 0 8px; font-size: 15px; color: #cfd8e3; }
+  #gpPick .pl { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 4px; }
+  #gpPick button { text-align: left; padding: 9px 12px; border-radius: 8px; border: 1px solid #2b3642; background: #1c242d; color: #e6edf3; font-size: 15px; }
+  #gpPick button.on { border-color: #3fa7ff; color: #9fd2ff; }
+  #gpPick button.on::after { content: '  ✓'; }
   #padLegend .sep { width: 12px; display: inline-block; }
   .gb { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; font-style: normal; font-weight: 800;
     font-size: 13px; background: #0d1216; border: 1.5px solid #4a5a66; }

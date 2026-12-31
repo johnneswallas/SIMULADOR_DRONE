@@ -2,7 +2,7 @@
    Para os lados muda os valores (deslizantes e listas). Embaixo aparece a legenda dos botões. */
 (function () {
   'use strict';
-  const st = { el: null, prev: [], rep: { k: null, t: 0 }, capture: null, wasOpen: false };
+  const st = { pick: null, el: null, prev: [], rep: { k: null, t: 0 }, capture: null, wasOpen: false };
   const GLYPHS = {
     ps: { ok: '<i class="gb ps-x">✕</i>', back: '<i class="gb ps-o">○</i>' },
     xbox: { ok: '<i class="gb xb-a">A</i>', back: '<i class="gb xb-b">B</i>' },
@@ -54,9 +54,43 @@
     }
     return false;
   }
+  // lista suspensa: o navegador não deixa abrir a nativa pelo código, então abre uma lista própria
+  function pickOpen(sel) {
+    const box = document.createElement('div');
+    box.id = 'gpPick';
+    const row = sel.closest('.row'), lab = row && row.querySelector('label');
+    const title = lab ? (lab.childNodes[0] && lab.childNodes[0].textContent || '').trim() : '';
+    box.innerHTML = '<div class="pk">' + (title ? '<h4></h4>' : '') + '<div class="pl"></div></div>';
+    if (title) box.querySelector('h4').textContent = title;
+    const pl = box.querySelector('.pl'), items = [];
+    Array.from(sel.options).forEach((o, i) => {
+      if (o.disabled || o.hidden) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = o.textContent; b.dataset.i = i;
+      if (i === sel.selectedIndex) b.classList.add('on');
+      b.addEventListener('click', (ev) => { ev.stopPropagation(); pickApply(i); });
+      pl.appendChild(b); items.push(b);
+    });
+    box.addEventListener('click', (ev) => { if (ev.target === box) pickClose(); });
+    document.body.appendChild(box);
+    st.pick = { sel, box, items, k: Math.max(0, items.findIndex((b) => +b.dataset.i === sel.selectedIndex)) };
+    pickMark();
+  }
+  function pickMark() {
+    const p = st.pick;
+    p.items.forEach((b, j) => b.classList.toggle('gpf', j === p.k));
+    const b = p.items[p.k]; if (b) try { b.scrollIntoView({ block: 'nearest' }); } catch (x) { /* antigo */ }
+  }
+  function pickApply(i) {
+    const p = st.pick; if (!p) return;
+    if (i !== p.sel.selectedIndex) { p.sel.selectedIndex = i; fire(p.sel, 'input'); fire(p.sel, 'change'); }
+    pickClose();
+  }
+  function pickClose() { const p = st.pick; if (!p) return; st.pick = null; p.box.remove(); }
+
   function confirm(e) {
     if (e.type === 'checkbox') { e.checked = !e.checked; fire(e, 'change'); return; }
-    if (e.tagName === 'SELECT') { changeValue(e, e.selectedIndex >= e.options.length - 1 ? -(e.options.length - 1) : 1); return; }
+    if (e.tagName === 'SELECT') { pickOpen(e); return; }
     if (e.type === 'text') { e.focus(); return; }
     if (e.type === 'range' || e.type === 'number') return;
     e.click();
@@ -101,6 +135,14 @@
       return;
     }
     st.prev = raw.slice();
+    if (st.pick) {
+      if (!inp.connected || !document.body.contains(st.pick.sel) || st.pick.sel.offsetParent === null) { pickClose(); return; }
+      const d = dirs(inp), k = d.y ? '0,' + d.y : null, go = repeat(k, dt);
+      if (backE) { pickClose(); return; }
+      if (okE) { const b = st.pick.items[st.pick.k]; if (b) pickApply(+b.dataset.i); else pickClose(); return; }
+      if (go && d.y) { const n = st.pick.items.length; st.pick.k = (st.pick.k + d.y + n) % n; pickMark(); }
+      return;
+    }
     const panel = visiblePanel(ctx.root);
     if (!panel || !inp.connected) { setFocus(null); return; }
     const list = focusables(panel).concat(ctx.side ? focusables(ctx.side) : []); // barra lateral do menu também
@@ -128,5 +170,5 @@
   function cancel() { st.capture = null; }
   function glyph(settings, which) { return (GLYPHS[settings.padGlyphs] || GLYPHS.ps)[which]; }
 
-  window.MenuNav = { update, legend, capture, cancel, glyph, focus: setFocus, capturing: () => !!st.capture, _st: st };
+  window.MenuNav = { update, legend, capture, cancel, glyph, focus: setFocus, capturing: () => !!st.capture, picking: () => !!st.pick, closePick: pickClose, _st: st };
 })();
